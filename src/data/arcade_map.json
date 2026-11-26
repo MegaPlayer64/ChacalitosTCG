@@ -4,44 +4,52 @@
     "title": "¡Primer Recreo!",
     "options": [
       {
-        "id": "p1_3nai_basic",
-        "title": "Nuevo TikTok",
+        "id": "regreso_2014",
+        "title": "Regreso a 2014",
         "ai_type": "IA Fácil",
-        "ai_deck": "src/data/premade_decks/arcade/3nai_basic_deck.json",
+        "ai_deck": "src/data/premade_decks/arcade/losoriginales_deck.json",
         "reward": 35,
-        "desc": "Las chicas de 3_NAI se reúnen para un nuevo Tik-Tok. Hora de bailar."
+        "desc": "De regreso a Kinder con 6 años"
       },
       {
-        "id": "p1_fev_novatos",
-        "title": "¿Su Brawl?",
+        "id": "p1_anuario",
+        "title": "Anuario de 4° Medio",
         "ai_type": "IA Fácil",
-        "ai_deck": "src/data/premade_decks/arcade/fev_novatos_deck.json",
+        "ai_deck": "src/data/premade_decks/arcade/anuario_deck.json",
         "reward": 35,
-        "desc": "¡Balón Brawl 5v5! Equipo reunido y listo para pelear el balón."
+        "desc": "Todo el curso reunido para la foto final. Un duelo clásico para calentar motores."
       },
       {
-        "id": "p1_dermapatch_basic",
-        "title": "Planeación de Proyecto",
+        "id": "p1_cpech",
+        "title": "Los Cpecheros",
         "ai_type": "IA Fácil",
-        "ai_deck": "src/data/premade_decks/arcade/dermapatch_basic_deck.json",
+        "ai_deck": "src/data/premade_decks/arcade/cpech_deck.json",
         "reward": 40,
-        "desc": "Una tarde en la Sala STEAM. ¿Qué novedades nos traerá Derma-patch?"
+        "desc": "Toca Preuniversitario"
       },
       {
-        "id": "p1_tralaleros_amateur",
-        "title": "Reunión Variada",
+        "id": "p1_proyectados",
+        "title": "Los Proyectados",
         "ai_type": "IA Normal",
-        "ai_deck": "src/data/premade_decks/arcade/tralaleros_amateur_deck.json",
+        "ai_deck": "src/data/premade_decks/arcade/proyectados_deck.json",
+        "reward": 45,
+        "desc": "Lo que no saben es que deben soltarlo para seguir"
+      },
+      {
+        "id": "p1_sucesores_artilleria",
+        "title": "Reunión de Sucesores",
+        "ai_type": "IA Normal",
+        "ai_deck": "src/data/premade_decks/arcade/sucesoresfullpower_deck.json",
         "reward": 50,
-        "desc": "Un mazo ensalada impredecible."
+        "desc": "La siguiente generación lista para el futuro"
       },
       {
-        "id": "p1_futboleros_rush",
-        "title": "Partido de Fútbol",
+        "id": "p1_dinosauriostime",
+        "title": "Era Jurásica",
         "ai_type": "IA Normal",
-        "ai_deck": "src/data/premade_decks/arcade/futboleros_rush_deck.json",
+        "ai_deck": "src/data/premade_decks/arcade/dinosauriostime_deck.json",
         "reward": 55,
-        "desc": "¡Nos dieron tiempo libre! Los Cabezal de Tren ya armaron el partido"
+        "desc": "Cuidado con dejar que Crisby robe cartas o los dinosaurios tomarán el patio."
       }
     ]
   },
@@ -50,44 +58,52 @@
     "title": "¡Segundo Recreo!",
     "options": [
       {
-        "id": "p2_misha_enjambre",
-        "title": "Almuerzo y UNO",
+        "id": "p2_futboleros_rush",
+        "title": "Partido de Fútbol",
         "ai_type": "IA Normal",
-        "ai_deck": "src/data/premade_decks/arcade/misha_enjambre_deck.json",
-        "reward": 65,
-        "desc": "Combos intensos, gritos y muchas risas en la mesa del Feña."
-      },
-      {
-        "id": "p2_nuevos_tacticos",
-        "title": "Reunión de Trabajo",
-        "ai_type": "IA Normal",
-        "ai_deck": "src/data/premade_decks/arcade/nuevos_tacticos_deck.json",
+        "ai_deck": "src/data/premade_decks/arcade/futboleros_rush_remaster.json",
         "reward": 70,
-        "desc": "Puede que no tengan mucho en común, pero este equipo está preparado para todo."
+        "desc": "¡Nos dieron tiempo libre! Cabezal de Tren y Futboleros ya armaron la pichanga."
       },
       {
         "id": "p2_3nai_coreografia",
         "title": "Organización de Baile",
         "ai_type": "IA Difícil",
-        "ai_deck": "src/data/premade_decks/arcade/3nai_coreografia_deck.json",
-        "reward": 90,
-        "desc": "Naty y Ami están organizando el show. No las decepciones."
-      },
-      {
-        "id": "p2_mishb_control",
-        "title": "Centro de Sala",
-        "ai_type": "IA Difícil",
-        "ai_deck": "src/data/premade_decks/arcade/mishb_control_deck.json",
-        "reward": 95,
-        "desc": "Los tres en cosas totalmente distintas, pero complementándose con puras locuras."
+        "ai_deck": "src/data/premade_decks/arcade/3nai_coreografia_remaster.json",
+        "reward": 75,
+        "desc": "Naty y Ami están organizando el show en el escenario. No las decepciones."
       },
       {
         "id": "p2_dermapatch_avanzado",
         "title": "Construcción de Mascota",
         "ai_type": "IA Difícil",
-        "ai_deck": "src/data/premade_decks/arcade/dermapatch_avanzado_deck.json",
+        "ai_deck": "src/data/premade_decks/arcade/dermapatch_avanzado_remaster.json",
+        "reward": 80,
+        "desc": "Derma-patch activó la Sala STEAM y el modo Competencia Internacional."
+      },
+      {
+        "id": "p2_halloween_night",
+        "title": "Noche de Brujas",
+        "ai_type": "IA Difícil",
+        "ai_deck": "src/data/premade_decks/arcade/halloweennight_deck.json",
+        "reward": 85,
+        "desc": "Vampiros, pesadillas y sustos en los pasillos. Cuidado con su robo de vida."
+      },
+      {
+        "id": "p2_preudd",
+        "title": "Ensayo PreUDD",
+        "ai_type": "IA Difícil",
+        "ai_deck": "src/data/premade_decks/arcade/preudd_deck.json",
+        "reward": 95,
+        "desc": "Ya llego el bus, nos toca un entrenamiento intenso"
+      },
+      {
+        "id": "p2_dia_del_libro",
+        "title": "Feria del Libro",
+        "ai_type": "IA Difícil",
+        "ai_deck": "src/data/premade_decks/arcade/dia_del_libro_deck.json",
         "reward": 100,
-        "desc": "Derma-patch tuvo una idea para el proyecto... ¡Y es de color rojo brillante!"
+        "desc": "Ha llegado el día de farmear decimas y leer libros."
       }
     ]
   },
@@ -96,44 +112,52 @@
     "title": "¡Recreo de Almuerzo!",
     "options": [
       {
-        "id": "p3_ct_barrabrava",
-        "title": "Los más xoros",
+        "id": "p3_gala_licenciatura",
+        "title": "Gala y Licenciatura",
         "ai_type": "IA Difícil",
-        "ai_deck": "src/data/premade_decks/arcade/ct_barrabrava_boss.json",
+        "ai_deck": "src/data/premade_decks/arcade/gala_deck.json",
         "reward": 180,
-        "desc": "El jefe entró a la sala. ¿Qué pasa? Atacan con todo."
+        "desc": "¡El gran acto final, prepara para un golpe artistico!"
       },
       {
-        "id": "p3_fev_muralla",
-        "title": "Noche de Juegos",
+        "id": "p3_ultra_alianzas",
+        "title": "Crónicas de las Alianzas",
         "ai_type": "IA Difícil",
-        "ai_deck": "src/data/premade_decks/arcade/fev_muralla_boss.json",
-        "reward": 180,
-        "desc": "Prepárense, porque aquí vienen los FEV con el aura completamente maxeada."
-      },
-      {
-        "id": "p3_tralaleros_fundacion",
-        "title": "Hora de Juegos de Mesa",
-        "ai_type": "IA Difícil",
-        "ai_deck": "src/data/premade_decks/arcade/tralaleros_fundacion_boss.json",
+        "ai_deck": "src/data/premade_decks/arcade/ultraalianzas_deck.json",
         "reward": 200,
-        "desc": "Te invitaron a jugar al Lobo. ¿Qué sorpresas saldrán de ahí?"
+        "desc": "Semanas intensas contra las otras letras, con una determinación implacable"
       },
       {
-        "id": "p3_mish_overdrive",
-        "title": "Reunión máxima",
+        "id": "p3_septiembre",
+        "title": "Fiestas y La Tirana",
         "ai_type": "IA Difícil",
-        "ai_deck": "src/data/premade_decks/arcade/mish_overdrive_boss.json",
-        "reward": 220,
-        "desc": "Los Mish se reunen. Ahora no hay nadie que los puedan parar"
+        "ai_deck": "src/data/premade_decks/arcade/septiembre_deck.json",
+        "reward": 225,
+        "desc": "Diabladas, Caporal y una muralla cuerpo a cuerpo difícil de derribar."
       },
       {
-        "id": "p3_alianza_allstars",
-        "title": "Ensalada Explosiva",
+        "id": "p3_quemadas_supremas",
+        "title": "SIMCE",
+        "ai_type": "IA Difícil",
+        "ai_deck": "src/data/premade_decks/arcade/quemadassupremas_deck.json",
+        "reward": 250,
+        "desc": "¡ES HORA DE RENDIR EL SIMCE, Y LOS HOMBRES LO SABEN!"
+      },
+      {
+        "id": "p3_dantemania",
+        "title": "IA Difícil",
         "ai_type": "IA Pesadilla",
-        "ai_deck": "src/data/premade_decks/arcade/alianza_allstars_boss.json",
+        "ai_deck": "src/data/premade_decks/arcade/dantemania_deck.json",
+        "reward": 275,
+        "desc": "Todas las facetas de Dante potenciándose a la vez hasta desbordar la mesa."
+      },
+      {
+        "id": "p3_crisbymania",
+        "title": "IA Difícil",
+        "ai_type": "IA Pesadilla",
+        "ai_deck": "src/data/premade_decks/arcade/crisbymania_deck.json",
         "reward": 300,
-        "desc": "Como esa ensalada de 8vo de los FEV... pero esta vez sí que explotará la mesa."
+        "desc": "El Casino abierto, robos infinitos y Crisby desatado a máxima velocidad."
       }
     ]
   }

@@ -202,3 +202,6 @@ Soporte: Otorga +1 de Ataque a todas las unidades Sucesores y Fuerzas Especiales
 
 [Pasiva] Sus ataques no pueden ser anulados ni esquivados. Al eliminar a una unidad enemiga con un ataque, ejecuta inmediatamente un lanzamiento adicional de 8 de daño contra otra unidad enemiga dentro de su rango.",SIMCE
 173,Isidora,unit,Especial,6,30,0,0,1,-,"[Pasiva] Mientras tenga aliados adyacentes, no puede ser atacada. Todas las unidades aliadas obtienen +3 PV de Vida Máxima.",Cartas Miscelanias
+174,Lobo (Cabeza Cono),unit,Especial,4,22,12,0,1,"Cabezal de Tren, Futboleros, Ex-estudiantes","[Pasiva] Esta unidad no puede moverse de forma manual. Al inicio de tu turno, se desplaza 1 casilla en una dirección aleatoria disponible y luego repite este movimiento una segunda vez de forma independiente.",Juegos Tradicionales
+175,Margarita (Excelencia Artística),unit,Excelencia,8,28,12,1,2,"Tralaleros, Artista, Danza","[Pasiva] Mientras esté en el tablero, todos los aliados con las etiquetas Artista, Tralaleros o Danza ganan +2 de Ataque.
+[Evolución — Margarita (Vintage)] Al entrar evolucionando, otorga un escudo de un uso (reduce a la mitad el daño del siguiente golpe) a todos los aliados Artista y robas 1 carta.",Galas

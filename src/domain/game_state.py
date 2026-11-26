@@ -352,7 +352,8 @@ class GameState:
                     109: (68, "Dante (Yukata)"),
                     131: (6, "Vicente"),
                     140: (59, "Crisby (Airsoft)"),
-                    160: (27, "Dario")
+                    160: (27, "Dario"),
+                    175: (56, "Margarita (Vintage)")
                 }
                 card_id_int = int(card.id)
 
@@ -454,6 +455,11 @@ class GameState:
             unit = self.board.get_unit_at(fx, fy)
             if not unit:
                 print(f">> [!] No hay unidad en ({fx}, {fy})")
+                return False
+
+            # 2.5. Lobo (Cabeza Cono) (174) no puede moverse manualmente
+            if int(getattr(unit, 'id', -1)) == 174:
+                print(f">> [!] {unit.name} no puede moverse de forma manual.")
                 return False
 
             # 3. ¿La unidad ya se movió este turno?
@@ -591,7 +597,7 @@ class GameState:
                 return False
 
             # ID 173 (e histórica 31): Isidora (Inmune si tiene aliados adyacentes)
-            if int(target.id) in (31, 173):
+            if int(target.id) in (173):
                 if any(
                     self.board.get_unit_at(nx, ny) and self.board.get_unit_at(nx, ny).owner_id == target.owner_id
                     for nx, ny in self.board.get_neighbors(tx, ty)
@@ -696,7 +702,8 @@ class GameState:
                     109: (68, "Dante (Yukata)"),
                     131: (6, "Vicente"),
                     140: (59, "Crisby (Airsoft)"),
-                    160: (27, "Dario")
+                    160: (27, "Dario"),
+                    175: (56, "Margarita (Vintage)")
                 }
                 card_id_int = int(card.id)
 

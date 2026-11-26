@@ -57,6 +57,17 @@ class AbilityManager:
                 })
         elif uid == 173:
             AbilityManager._isidora_on_enter(unit, game_state)
+        elif uid == 175:
+            has_aura = any(
+                ab.get('type') == 'buff_tag_attack' and ab.get('tag') == ["artista", "tralaleros", "danza"]
+                for ab in getattr(unit, 'static_abilities', [])
+            )
+            if not has_aura:
+                unit.static_abilities.append({
+                    "type": "buff_tag_attack",
+                    "tag": ["artista", "tralaleros", "danza"],
+                    "amount": 2
+                })
 
     @staticmethod
     def trigger_on_activate(unit, game_state):
@@ -151,6 +162,8 @@ class AbilityManager:
             AbilityManager._sofi_dermapatch_on_turn_start(unit, game_state)
         elif int(unit.id) == 159:
             AbilityManager._emi_sofi_heal_adj(unit, game_state)
+        elif int(unit.id) == 174:
+            AbilityManager._lobo_cabeza_cono_on_turn_start(unit, game_state)
 
     @staticmethod
     def trigger_on_death(unit, game_state):
@@ -194,6 +207,37 @@ class AbilityManager:
         elif int(unit.id) == 160:
             unit.has_shield = True
             print(f">> [Dario Pianista - Evolución] ¡Adquiere un escudo que reduce a la mitad el primer daño recibido!")
+        elif int(unit.id) == 175:
+            AbilityManager._margarita_excelencia_on_evolve(unit, game_state)
+
+    @staticmethod
+    def _lobo_cabeza_cono_on_turn_start(unit, game_state):
+        import random
+        directions = [(0, 1), (0, -1), (1, 0), (-1, 0)]
+        for step in range(2):
+            cx, cy = unit.pos_x, unit.pos_y
+            valid_moves = [
+                (cx + dx, cy + dy)
+                for dx, dy in directions
+                if game_state.board.is_within_bounds(cx + dx, cy + dy)
+                and not game_state.board.is_occupied(cx + dx, cy + dy)
+            ]
+            if not valid_moves:
+                print(f">> [Lobo Cabeza Cono] No hay casillas disponibles para el desplazamiento #{step + 1}.")
+                break
+            nx, ny = random.choice(valid_moves)
+            game_state.board.move_unit(cx, cy, nx, ny)
+            print(f">> [Lobo Cabeza Cono] Se desplaza automáticamente (#{step + 1}) a ({nx}, {ny}).")
+
+    @staticmethod
+    def _margarita_excelencia_on_evolve(unit, game_state):
+        for ally in game_state.board.get_all_units(unit.owner_id):
+            tags = str(getattr(ally, 'groups', '')).lower()
+            if 'artista' in tags or int(ally.id) in (22, 106):
+                ally.has_shield = True
+                print(f">> [Margarita Excelencia Artística] ¡{ally.name} obtiene un escudo de un uso!")
+        player = game_state.players[unit.owner_id]
+        game_state.draw_card(player)
 
     @staticmethod
     def trigger_on_draw_card(unit, drawn_card, game_state):

@@ -1,5 +1,7 @@
 # src/infrastructure/sheets_database.py
+# pyrefly: ignore[missing-import]
 import gspread
+# pyrefly: ignore[missing-import]
 from oauth2client.service_account import ServiceAccountCredentials
 
 class SheetsDatabase:

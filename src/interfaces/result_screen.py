@@ -133,9 +133,10 @@ class PantallaResultado(Screen):
         if hasattr(self, '_callback_actual'):
             self.btn_accion_principal.unbind(on_release=self._callback_actual)
 
-        tipo_rival = settings.get('p2', {}).get('tipo', 'IA Normal') if settings else "IA Normal"
+        is_online = getattr(self.manager, 'is_online_game', False)
+        tipo_rival = "Jugador Online" if is_online else (settings.get('p2', {}).get('tipo', 'IA Normal') if settings else "IA Normal")
         premios = RewardsSystem.otorgar_recompensa(victoria=self.victoria_local, dificultad_rival=tipo_rival, turn_count=self.turn_count)
-            
+
         if premios:
             msg_ticket = f"  |  +{premios['tickets']} 🎟️ Ticket" if premios['tickets'] > 0 else ""
             msg_exp = f"  |  +{premios.get('exp_pase', 0)} 🎖️ EXP Pase"
@@ -145,10 +146,44 @@ class PantallaResultado(Screen):
                 f"+{premios['monedas']} 🪙 Monedas  |  +{premios['esencia']} ✨ Esencia{msg_ticket}{msg_exp}{msg_lvl}"
             )
 
-        self.btn_accion_principal.text = "REVANCHA\n(Volver a selección)"
-        self.btn_accion_principal.background_color = (0.2, 0.6, 0.9, 1)
-        self._callback_actual = lambda x: self._ir_a('selection_screen')
-        self.btn_accion_principal.bind(on_release=self._callback_actual)
+        if is_online:
+            ctrl = getattr(self.manager, 'online_controller', None)
+            match_mode = getattr(self.manager, 'online_match_mode', 'casual')
+            if match_mode == 'ranked' and ctrl:
+                if ctrl.last_ranked_update:
+                    self._mostrar_actualizacion_ranked(ctrl.last_ranked_update)
+                else:
+                    ctrl.on_ranked_updated = self._mostrar_actualizacion_ranked
+                    ctrl.on_ranked_conflict = lambda m: self._agregar_texto_ranked(
+                        f"\n[color=ffaa44]{m.get('message', 'Sin cambios de ELO por conflicto.')}[/color]"
+                    )
+
+            self.btn_accion_principal.text = "VOLVER AL LOBBY ONLINE"
+            self.btn_accion_principal.background_color = (0.2, 0.6, 0.9, 1)
+            self._callback_actual = lambda x: self._ir_a('online_lobby_screen')
+            self.btn_accion_principal.bind(on_release=self._callback_actual)
+        else:
+            self.btn_accion_principal.text = "REVANCHA\n(Volver a selección)"
+            self.btn_accion_principal.background_color = (0.2, 0.6, 0.9, 1)
+            self._callback_actual = lambda x: self._ir_a('selection_screen')
+            self.btn_accion_principal.bind(on_release=self._callback_actual)
+
+    def _mostrar_actualizacion_ranked(self, data: dict):
+        elo = data.get("elo", 1000)
+        delta = int(data.get("delta", 0))
+        rango = data.get("rango", "Bronce")
+        wins = data.get("wins", 0)
+        losses = data.get("losses", 0)
+        signo = "+" if delta >= 0 else ""
+        color = "00ff88" if delta >= 0 else "ff6666"
+        self._agregar_texto_ranked(
+            f"\n\n[color=ffd700][b]🏆 RESULTADO COMPETITIVO[/b][/color]\n"
+            f"Rango: [b]{rango}[/b]  |  ELO: [b]{elo}[/b] [color={color}]({signo}{delta})[/color]  |  V/D: {wins}/{losses}"
+        )
+
+    def _agregar_texto_ranked(self, texto: str):
+        if "RESULTADO COMPETITIVO" not in self.lbl_detalle.text:
+            self.lbl_detalle.text += texto
 
     def _avanzar_piso_arcade(self, pantalla_arcade, siguiente_piso):
         pantalla_arcade.current_stage_index = siguiente_piso
@@ -174,4 +209,9 @@ class PantallaResultado(Screen):
         )
 
     def _ir_a(self, pantalla):
+        self.manager.is_online_game = False
+        if pantalla == 'menu_screen':
+            ctrl = getattr(self.manager, 'online_controller', None)
+            if ctrl and ctrl.connected:
+                ctrl.disconnect()
         self.manager.current = pantalla

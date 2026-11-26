@@ -30,6 +30,20 @@ class CloudSyncManager:
         return bool(token)
 
     @classmethod
+    def get_auth_token(cls):
+        """Retorna el auth_token JWT guardado o None si no existe."""
+        profile_path = PathManager.get_user_profile_path()
+        profile_data = PathManager.load_json(profile_path)
+        return profile_data.get("auth_token")
+
+    @classmethod
+    def get_current_user_id(cls):
+        """Retorna el user_id del perfil local o None."""
+        profile_path = PathManager.get_user_profile_path()
+        profile_data = PathManager.load_json(profile_path)
+        return profile_data.get("user_id")
+
+    @classmethod
     def get_current_user(cls) -> str:
         """Retorna el nombre de usuario de la sesión activa o 'Invitado'."""
         profile_path = PathManager.get_user_profile_path()
@@ -192,3 +206,81 @@ class CloudSyncManager:
         except Exception as e:
             print(f">> [CloudSync] Excepción al sincronizar: {e}")
             return {"success": False, "synced": False, "message": f"Error de sincronización: {e}"}
+
+    # --- HELPER COMÚN PARA ENDPOINTS REST ---
+    @classmethod
+    def _api_request(cls, method: str, endpoint: str, json_data: dict = None, params: dict = None, auth_required: bool = True) -> dict:
+        headers = {}
+        if auth_required:
+            token = cls.get_auth_token()
+            if not token:
+                return {"success": False, "error": "Debes iniciar sesión primero."}
+            headers["Authorization"] = f"Bearer {token}"
+
+        url = f"{cls.SERVER_URL}{endpoint}"
+        try:
+            res = requests.request(
+                method=method,
+                url=url,
+                json=json_data,
+                params=params,
+                headers=headers,
+                timeout=cls.TIMEOUT,
+            )
+            if res.status_code == 401:
+                if auth_required:
+                    cls.logout()
+                return {"success": False, "error": "Sesión expirada. Inicia sesión nuevamente."}
+            if res.status_code == 200:
+                data = res.json()
+                return {"success": True, **data}
+            try:
+                detail = res.json().get("detail", f"Error {res.status_code}")
+            except Exception:
+                detail = f"Error {res.status_code} del servidor"
+            return {"success": False, "error": detail}
+        except requests.exceptions.ConnectionError:
+            return {"success": False, "error": f"No se pudo conectar con el servidor ({cls.SERVER_URL})."}
+        except requests.exceptions.Timeout:
+            return {"success": False, "error": "Tiempo de espera agotado con el servidor."}
+        except Exception as e:
+            return {"success": False, "error": f"Error de red: {e}"}
+
+    # --- SISTEMA DE AMIGOS ---
+    @classmethod
+    def search_users(cls, query: str) -> dict:
+        q = (query or "").strip()
+        if not q:
+            return {"success": False, "error": "Escribe un nombre para buscar."}
+        return cls._api_request("GET", "/api/users/search", params={"q": q}, auth_required=True)
+
+    @classmethod
+    def send_friend_request(cls, friend_id: int = None, username: str = None) -> dict:
+        payload = {}
+        if friend_id is not None:
+            payload["friend_id"] = int(friend_id)
+        if username:
+            payload["username"] = username.strip()
+        return cls._api_request("POST", "/api/friends/request", json_data=payload, auth_required=True)
+
+    @classmethod
+    def respond_friend_request(cls, friendship_id: int, action: str) -> dict:
+        return cls._api_request(
+            "POST",
+            "/api/friends/respond",
+            json_data={"friendship_id": int(friendship_id), "action": action},
+            auth_required=True,
+        )
+
+    @classmethod
+    def get_friends(cls) -> dict:
+        return cls._api_request("GET", "/api/friends", auth_required=True)
+
+    # --- TEMPORADAS Y COMPETITIVO ---
+    @classmethod
+    def get_current_season(cls) -> dict:
+        return cls._api_request("GET", "/api/season/current", auth_required=True)
+
+    @classmethod
+    def get_leaderboard(cls, limit: int = 50) -> dict:
+        return cls._api_request("GET", "/api/leaderboard", params={"limit": limit}, auth_required=False)
