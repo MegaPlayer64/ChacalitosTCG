@@ -1,9 +1,11 @@
 import json
 import os
 from kivy.animation import Animation
+from kivy.clock import Clock
 from kivy.graphics import Color, RoundedRectangle
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
@@ -15,6 +17,7 @@ from src.domain.audio_manager import AudioManager
 from src.domain.gacha_system import GachaSystem
 from src.infrastructure.loaders.card_loader import CardLoader
 from src.infrastructure.path_manager import PathManager
+from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
 
 
 # Paleta visual unificada por rareza y tipo
@@ -444,7 +447,7 @@ class PantallaBanner(Screen):
         self.cartas_colectables = []
 
         # --- CATÁLOGO COMPLETO DE BANNERS (Sincronizado con GachaSystem) ---
-        self.lista_banners = [
+        self.lista_banners_base = [
             {
                 "id": "SIMCE",
                 "nombre": "Copa SIMCE & Patio",
@@ -526,8 +529,10 @@ class PantallaBanner(Screen):
                 "imagen": "src/art/facciones_png/ticket.png",
             },
         ]
+        self.lista_banners = list(self.lista_banners_base)
         self.banner_actual = self.lista_banners[0]
         self.botones_banners = {}
+        self._abrio_sobre_tutorial_actual = False
 
         # Estado de revelación 1 a 1
         self._cola_revelacion = []
@@ -546,31 +551,25 @@ class PantallaBanner(Screen):
         panel_izquierdo.add_widget(lbl_titulo_banners)
 
         scroll_banners = ScrollView(size_hint=(1, 1))
-        lista_botones_banners = BoxLayout(orientation="vertical", size_hint_y=None, spacing=8)
-        lista_botones_banners.bind(minimum_height=lista_botones_banners.setter("height"))
+        self.lista_botones_banners = BoxLayout(orientation="vertical", size_hint_y=None, spacing=8)
+        self.lista_botones_banners.bind(minimum_height=self.lista_botones_banners.setter("height"))
 
-        for banner in self.lista_banners:
-            prefijo = "🎟️ " if banner.get("pago_con_ticket") else ""
-            btn_banner = Button(
-                text=f"{prefijo}{banner['nombre']}",
-                size_hint_y=None,
-                height=52,
-                font_size="13sp",
-                halign="center",
-                valign="middle",
-            )
-            btn_banner.bind(size=btn_banner.setter("text_size"))
-            btn_banner.bind(on_release=lambda instance, b=banner: self.cambiar_banner_activo(b))
-            self.botones_banners[banner["id"]] = btn_banner
-            lista_botones_banners.add_widget(btn_banner)
-
-        scroll_banners.add_widget(lista_botones_banners)
+        scroll_banners.add_widget(self.lista_botones_banners)
         panel_izquierdo.add_widget(scroll_banners)
+
+        self.btn_ir_coleccion = Button(
+            text="Ir a Colección 🃏",
+            size_hint_y=None,
+            height=42,
+            background_color=(0.20, 0.56, 0.42, 1),
+        )
+        self.btn_ir_coleccion.bind(on_release=lambda x: self.cambiar_a_coleccion())
+        panel_izquierdo.add_widget(self.btn_ir_coleccion)
 
         btn_tienda = Button(
             text="Ir a Tienda 🛒",
             size_hint_y=None,
-            height=46,
+            height=42,
             background_color=(0.8, 0.5, 0.1, 1),
         )
         btn_tienda.bind(on_release=lambda x: self.cambiar_a_tienda())
@@ -579,7 +578,7 @@ class PantallaBanner(Screen):
         btn_volver = Button(
             text="Volver al Menú",
             size_hint_y=None,
-            height=46,
+            height=42,
             background_color=(0.7, 0.2, 0.2, 1),
         )
         btn_volver.bind(on_release=lambda x: self.cambiar_a_menu())
@@ -622,10 +621,72 @@ class PantallaBanner(Screen):
 
         layout_principal.add_widget(panel_izquierdo)
         layout_principal.add_widget(self.panel_derecho)
-        self.add_widget(layout_principal)
+
+        root_float = FloatLayout()
+        root_float.add_widget(layout_principal)
+        self.tutorial_overlay = DialogueOverlay(
+            position="top",
+            top_hint=0.96,
+            highlight_resolver=self._resolver_highlight_tutorial,
+        )
+        root_float.add_widget(self.tutorial_overlay)
+        self.add_widget(root_float)
 
         self._cargar_catalogo_cartas()
+        self._reconstruir_lista_banners()
         self.renderizar_vista_banner()
+
+    def _resolver_highlight_tutorial(self, key: str):
+        if key == "collection_btn":
+            return self.btn_ir_coleccion
+        if key == "shop_btn":
+            return self.btn_tirar_5
+        return None
+
+    def _reconstruir_lista_banners(self, seleccionar_tutorial_si_disponible=False):
+        from src.domain.tutorial_manager import TutorialManager
+
+        self.lista_banners = list(self.lista_banners_base)
+        gratis_disp = TutorialManager.is_free_classic_pack_available()
+        if gratis_disp:
+            sobre_tutorial = {
+                "id": "TUTORIAL_CLASSIC_59",
+                "nombre": "Sobre Clásico (Tutorial)",
+                "desc": "¡Regalo de Dante! 1 Sobre Clásico gratuito con el pool original de las primeras 59 cartas (IDs 1–59).",
+                "coste_1": 0,
+                "coste_5": 0,
+                "pago_con_ticket": False,
+                "es_gratis": True,
+                "imagen": "src/art/facciones_png/logo-general.png",
+            }
+            self.lista_banners.insert(0, sobre_tutorial)
+            if seleccionar_tutorial_si_disponible:
+                self.banner_actual = sobre_tutorial
+
+        self.lista_botones_banners.clear_widgets()
+        self.botones_banners.clear()
+        for banner in self.lista_banners:
+            if banner.get("es_gratis"):
+                prefijo = "🎁 "
+            elif banner.get("pago_con_ticket"):
+                prefijo = "🎟️ "
+            else:
+                prefijo = ""
+            btn_banner = Button(
+                text=f"{prefijo}{banner['nombre']}",
+                size_hint_y=None,
+                height=52,
+                font_size="13sp",
+                halign="center",
+                valign="middle",
+            )
+            btn_banner.bind(size=btn_banner.setter("text_size"))
+            btn_banner.bind(on_release=lambda instance, b=banner: self.cambiar_banner_activo(b))
+            self.botones_banners[banner["id"]] = btn_banner
+            self.lista_botones_banners.add_widget(btn_banner)
+
+        if self.banner_actual.get("id") not in self.botones_banners and self.lista_banners:
+            self.banner_actual = self.lista_banners[0]
 
     def _cargar_catalogo_cartas(self):
         """Carga las cartas colectables desde cards.csv para la vista previa de banners."""
@@ -646,8 +707,26 @@ class PantallaBanner(Screen):
 
     def on_enter(self):
         self._cargar_catalogo_cartas()
+        self.tutorial_overlay.clear_all()
+        self._reconstruir_lista_banners(seleccionar_tutorial_si_disponible=True)
+        self.renderizar_vista_banner()
         self.actualizar_recursos()
         AudioManager().play_bgm("placeholderbossanova.ogg")
+        from src.domain.tutorial_manager import TutorialManager
+        if TutorialManager.is_free_classic_pack_available():
+            Clock.schedule_once(self._mostrar_aviso_sobre_gratis, 0.2)
+
+    def _mostrar_aviso_sobre_gratis(self, _dt):
+        self.tutorial_overlay.enqueue_step({
+            "step_id": "interlude_pack_ready",
+            "speaker": "Dante",
+            "speaker_card_id": 7,
+            "anchor": "top",
+            "highlight": ["shop_btn"],
+            "lines": [
+                "Ya seleccioné tu [b]Sobre Clásico (Tutorial)[/b] gratis de 5 cartas (IDs 1–59). ¡Ábrelo cuando quieras!"
+            ],
+        })
 
     def actualizar_recursos(self):
         """Actualiza el panel superior leyendo monedas, tickets e inventario desde el JSON."""
@@ -725,8 +804,15 @@ class PantallaBanner(Screen):
         self.zona_central.add_widget(btn_ver_pool)
 
         # Configuración dinámica de botones según el tipo de pago
+        es_gratis = self.banner_actual.get("es_gratis", False)
         es_ticket = self.banner_actual.get("pago_con_ticket", False)
-        if es_ticket:
+        if es_gratis:
+            self.btn_tirar_1.opacity = 0
+            self.btn_tirar_1.disabled = True
+
+            self.btn_tirar_5.text = "Abrir Sobre Clásico x5\n(🎁 GRATIS — Tutorial)"
+            self.btn_tirar_5.background_color = (0.18, 0.78, 0.42, 1)
+        elif es_ticket:
             self.btn_tirar_1.opacity = 0
             self.btn_tirar_1.disabled = True
 
@@ -769,13 +855,20 @@ class PantallaBanner(Screen):
         PopupDetalleCarta(carta, copias_actuales=copias).open()
 
     def realizar_tiro(self, cantidad):
+        es_gratis = self.banner_actual.get("es_gratis", False)
         es_ticket = self.banner_actual.get("pago_con_ticket", False)
         costo_total = (
-            self.banner_actual.get("coste_ticket", 1)
-            if es_ticket
-            else (self.banner_actual["coste_1"] if cantidad == 1 else self.banner_actual["coste_5"])
+            0
+            if es_gratis
+            else (
+                self.banner_actual.get("coste_ticket", 1)
+                if es_ticket
+                else (self.banner_actual["coste_1"] if cantidad == 1 else self.banner_actual["coste_5"])
+            )
         )
         tipo_banner = self.banner_actual["id"]
+        self._abrio_sobre_tutorial_actual = tipo_banner == "TUTORIAL_CLASSIC_59"
+        self.tutorial_overlay.clear_all()
 
         # Guardamos el inventario previo para detectar cuáles son cartas ¡NUEVAS!
         self.actualizar_recursos()
@@ -793,6 +886,10 @@ class PantallaBanner(Screen):
             self.zona_central.clear_widgets()
             self.zona_central.add_widget(Label(text=f"❌ {resultado['mensaje']}", font_size="20sp", color=(1, 0, 0, 1)))
             return
+
+        if self._abrio_sobre_tutorial_actual:
+            from src.domain.tutorial_manager import TutorialManager
+            TutorialManager.grant_interlude_essence(400)
 
         self.actualizar_recursos()
         self.iniciar_revelacion_uno_a_uno(resultado["cartas"], inventario_previo)
@@ -933,11 +1030,29 @@ class PantallaBanner(Screen):
             font_size="16sp",
             bold=True,
         )
-        btn_aceptar.bind(on_release=lambda x: self.renderizar_vista_banner())
+        btn_aceptar.bind(on_release=lambda x: self._finalizar_aceptar_resumen())
         self.zona_central.add_widget(btn_aceptar)
 
+    def _finalizar_aceptar_resumen(self):
+        era_sobre_tutorial = getattr(self, "_abrio_sobre_tutorial_actual", False)
+        self._abrio_sobre_tutorial_actual = False
+        self._reconstruir_lista_banners(seleccionar_tutorial_si_disponible=False)
+        self.renderizar_vista_banner()
+        if era_sobre_tutorial:
+            from src.domain.tutorial_manager import TutorialManager
+            interlude = TutorialManager.get_interlude_config()
+            node = interlude.get("essence_intro")
+            if node:
+                self.tutorial_overlay.enqueue_step(node)
+
+    def cambiar_a_coleccion(self):
+        self.tutorial_overlay.clear_all()
+        self.manager.current = "inventory_screen"
+
     def cambiar_a_tienda(self):
+        self.tutorial_overlay.clear_all()
         self.manager.current = "shop_screen"
 
     def cambiar_a_menu(self):
+        self.tutorial_overlay.clear_all()
         self.manager.current = "menu_screen"

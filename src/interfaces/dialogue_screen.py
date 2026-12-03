@@ -7,6 +7,12 @@ from kivy.uix.button import Button
 from kivy.graphics import Color, Rectangle, Line
 import os
 
+from src.infrastructure.loaders.card_art_loader import CardArtLoader
+from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
+
+__all__ = ["PantallaHistoria", "DialogueOverlay"]
+
+
 class PantallaHistoria(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -18,13 +24,14 @@ class PantallaHistoria(Screen):
         # Root Layout
         self.layout_root = FloatLayout()
 
-        # 1. Fondo de Escena
+        # 1. Fondo de Escena (con fallback seguro si el archivo no existe)
         self.bg_image = Image(
-            source='assets/backgrounds/bg_story_default.png',
+            source='assets/backgrounds/bg_story_default.png' if os.path.exists('assets/backgrounds/bg_story_default.png') else '',
             allow_stretch=True,
             keep_ratio=False,
             size_hint=(1, 1),
-            pos_hint={'x': 0, 'y': 0}
+            pos_hint={'x': 0, 'y': 0},
+            opacity=1 if os.path.exists('assets/backgrounds/bg_story_default.png') else 0,
         )
         self.layout_root.add_widget(self.bg_image)
 
@@ -65,6 +72,7 @@ class PantallaHistoria(Screen):
             text="Personaje",
             font_size='18sp',
             bold=True,
+            markup=True,
             color=(1, 0.85, 0.3, 1), # Tono dorado/destacado
             size_hint_y=0.25,
             halign='left',
@@ -76,6 +84,7 @@ class PantallaHistoria(Screen):
         self.lbl_text = Label(
             text="Aquí aparecerá el diálogo de la historia...",
             font_size='17sp',
+            markup=True,
             color=(1, 1, 1, 1),
             size_hint_y=0.75,
             halign='left',
@@ -115,13 +124,25 @@ class PantallaHistoria(Screen):
         self.line_border.rect = (instance.x, instance.y, instance.width, instance.height)
 
     def cargar_escena(self, data_escena, callback_al_terminar=None):
-        """Inicializa la secuencia de diálogos a partir de un diccionario/JSON."""
-        self.dialogue_list = data_escena.get("dialogues", [])
+        """Inicializa la secuencia de diálogos a partir de un diccionario/JSON (compatible con text y lines)."""
+        raw_nodes = data_escena.get("dialogues", [])
+        expanded_nodes = []
+        for nodo in raw_nodes:
+            if isinstance(nodo.get("lines"), list) and nodo["lines"]:
+                for line in nodo["lines"]:
+                    cloned = dict(nodo)
+                    cloned["text"] = line
+                    expanded_nodes.append(cloned)
+            else:
+                expanded_nodes.append(nodo)
+
+        self.dialogue_list = expanded_nodes
         self.current_index = 0
         self.on_finish_callback = callback_al_terminar
 
         if "background" in data_escena and os.path.exists(data_escena["background"]):
             self.bg_image.source = data_escena["background"]
+            self.bg_image.opacity = 1
 
         if self.dialogue_list:
             self.mostrar_nodo(self.dialogue_list[0])
@@ -132,6 +153,8 @@ class PantallaHistoria(Screen):
         self.lbl_text.text = nodo.get('text', '')
 
         avatar_path = nodo.get("avatar", "")
+        if (not avatar_path or not os.path.exists(avatar_path)) and nodo.get("speaker_card_id"):
+            avatar_path = CardArtLoader.get_card_art_path(nodo["speaker_card_id"])
         side = nodo.get("side", "left")
 
         # Configurar visibilidad de retratos
@@ -162,6 +185,5 @@ class PantallaHistoria(Screen):
         """Llama al callback o redirige al tutorial/pantalla correspondiente."""
         if self.on_finish_callback:
             self.on_finish_callback()
-        else:
-            # Transición por defecto a la pantalla de Tutorial o Selección
-            self.manager.current = 'tutorial_game_screen'
+        elif self.manager:
+            self.manager.current = 'tutorial_screen' if self.manager.has_screen('tutorial_screen') else 'menu_screen'

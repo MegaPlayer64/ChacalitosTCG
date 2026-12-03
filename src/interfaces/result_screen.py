@@ -57,8 +57,80 @@ class PantallaResultado(Screen):
 
         if mode == 'arcade':
             self._procesar_resultado_arcade(settings)
+        elif mode == 'tutorial':
+            self._procesar_resultado_tutorial(settings)
         else:
             self._procesar_resultado_estandar(settings)
+
+    def _procesar_resultado_tutorial(self, settings):
+        from src.domain.tutorial_manager import TutorialManager
+
+        if hasattr(self, '_callback_actual'):
+            self.btn_accion_principal.unbind(on_release=self._callback_actual)
+
+        lesson_id = settings.get('lesson_id', 'lesson_1')
+        lesson_index = int(settings.get('lesson_index', 0))
+        lessons = TutorialManager.get_lessons()
+
+        if self.victoria_local:
+            res_claim = TutorialManager.claim_lesson_reward(lesson_id)
+            rew = res_claim.get('reward', {})
+            if res_claim.get('already_claimed'):
+                self.lbl_detalle.text += (
+                    "\n\n[color=ffd54f][b]✓ LECCIÓN REJUGADA[/b][/color]\n"
+                    "Las recompensas únicas de esta lección ya habían sido reclamadas."
+                )
+            else:
+                partes = []
+                if rew.get('coins', 0) > 0:
+                    partes.append(f"+{rew['coins']} 🪙 Monedas")
+                if rew.get('tickets', 0) > 0:
+                    partes.append(f"+{rew['tickets']} 🎟️ Ticket")
+                if rew.get('essence', 0) > 0:
+                    partes.append(f"+{rew['essence']} ✨ Esencia")
+                if rew.get('cards'):
+                    partes.append(f"+{len(rew['cards'])}x #58 Dante (Economista)")
+                resumen_rew = "  |  ".join(partes) if partes else "Lección completada"
+                self.lbl_detalle.text += f"\n\n[color=00ff88][b]🎁 RECOMPENSA DE TUTORIAL[/b][/color]\n{resumen_rew}"
+
+            if lesson_index == 2:
+                # Fin de Lección 3 -> ir al Menú para iniciar el interludio guiado
+                self.btn_accion_principal.text = "CONTINUAR AL RECORRIDO GUIADO (TIENDA) ➔"
+                self.btn_accion_principal.background_color = (0.18, 0.68, 0.42, 1)
+                self._callback_actual = lambda _x: self._ir_a('menu_screen')
+            elif lesson_index + 1 < len(lessons):
+                next_lesson = lessons[lesson_index + 1]
+                self.btn_accion_principal.text = f"SIGUIENTE LECCIÓN ({lesson_index + 2}/{len(lessons)}) ➔"
+                self.btn_accion_principal.background_color = (0.2, 0.8, 0.25, 1)
+                self._callback_actual = lambda _x, nl=next_lesson: self._lanzar_leccion_tutorial(nl)
+            else:
+                self.lbl_titulo.text = "[color=ffdd44][b]🎓 ¡TUTORIAL COMPLETADO![/b][/color]"
+                self.btn_accion_principal.text = "🗼 IR AL MODO TORRE (ARCADE)"
+                self.btn_accion_principal.background_color = (0.54, 0.30, 0.68, 1)
+                self._callback_actual = lambda _x: self._ir_a('arcade_screen')
+        else:
+            lesson_obj = TutorialManager.get_lesson_by_id(lesson_id)
+            self.lbl_detalle.text += (
+                "\n\n[color=ffd54f][b]💡 CONSEJO DE DANTE[/b][/color]\n"
+                "Revisa el coste de Energía de tus cartas y aprovecha los rangos y Trucos. ¡Puedes reintentar ahora mismo!"
+            )
+            self.btn_accion_principal.text = "REINTENTAR LECCIÓN 🔄"
+            self.btn_accion_principal.background_color = (0.9, 0.3, 0.3, 1)
+            self._callback_actual = lambda _x, l_obj=lesson_obj: self._lanzar_leccion_tutorial(l_obj)
+
+        self.btn_accion_principal.bind(on_release=self._callback_actual)
+
+    def _lanzar_leccion_tutorial(self, lesson_obj):
+        from src.domain.tutorial_manager import TutorialManager
+        if not lesson_obj:
+            self._ir_a('tutorial_screen')
+            return
+        settings = TutorialManager.build_game_settings_for_lesson(lesson_obj)
+        if settings:
+            self.manager.app.game_settings = settings
+            self._ir_a('vs_screen')
+        else:
+            self._ir_a('tutorial_screen')
 
     def _procesar_resultado_arcade(self, settings):
         stage_data = settings.get('stage_data', {})

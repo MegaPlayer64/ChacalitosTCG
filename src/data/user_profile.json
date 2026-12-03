@@ -3,7 +3,7 @@
   "user_id": null,
   "last_synced": 0,
   "username": "TesterDante",
-  "coins": 1100,
+  "coins": 1470,
   "inventory": {
     "1": 4,
     "2": 4,
@@ -13,7 +13,7 @@
     "6": 4,
     "7": 4,
     "8": 4,
-    "9": 5,
+    "9": 4,
     "10": 4,
     "11": 4,
     "12": 4,
@@ -37,7 +37,7 @@
     "30": 4,
     "31": 4,
     "32": 4,
-    "33": 5,
+    "33": 4,
     "34": 4,
     "35": 4,
     "36": 4,
@@ -51,7 +51,7 @@
     "44": 4,
     "45": 4,
     "46": 4,
-    "47": 5,
+    "47": 4,
     "48": 4,
     "49": 4,
     "50": 4,
@@ -75,7 +75,7 @@
     "68": 4,
     "69": 4,
     "70": 4,
-    "71": 5,
+    "71": 4,
     "72": 4,
     "73": 4,
     "74": 4,
@@ -103,7 +103,7 @@
     "96": 4,
     "97": 4,
     "98": 4,
-    "99": 4,
+    "99": 5,
     "100": 4,
     "101": 4,
     "102": 4,
@@ -177,7 +177,7 @@
     "170": 4,
     "171": 4,
     "172": 4,
-    "173": 5,
+    "173": 4,
     "174": 4,
     "175": 4
   },
@@ -1274,9 +1274,33 @@
       47
     ]
   },
-  "craft_essence": 1099,
-  "tickets": 2,
+  "craft_essence": 2219,
+  "tickets": 3,
   "active_missions": [
+    {
+      "id": "m_kill_with_cabezal",
+      "description": "Elimina 3 unidades enemigas usando Cabezal de Tren",
+      "type": "kill_unit_with_tag",
+      "target_tag": "cabezal de tren",
+      "required_amount": 3,
+      "progress": 1,
+      "completed": false,
+      "claimed": false,
+      "reward_coins": 60,
+      "reward_essence": 15
+    },
+    {
+      "id": "m_kill_target_3nai",
+      "description": "Elimina 2 unidades enemigas de la facción 3_NAI",
+      "type": "kill_target_tag",
+      "target_tag": "3_nai",
+      "required_amount": 2,
+      "progress": 2,
+      "completed": true,
+      "claimed": true,
+      "reward_coins": 50,
+      "reward_essence": 10
+    },
     {
       "id": "m_damage_danza",
       "description": "Inflige 40 de daño con unidades de la etiqueta Danza",
@@ -1288,36 +1312,12 @@
       "claimed": true,
       "reward_coins": 50,
       "reward_essence": 10
-    },
-    {
-      "id": "m_damage_futboleros",
-      "description": "Inflige 50 de daño con unidades Futboleros",
-      "type": "deal_damage",
-      "target_tag": "futboleros",
-      "required_amount": 50,
-      "progress": 0,
-      "completed": false,
-      "claimed": false,
-      "reward_coins": 60,
-      "reward_essence": 15
-    },
-    {
-      "id": "m_kill_with_deportistas",
-      "description": "Elimina 3 unidades enemigas usando tropas Deportistas",
-      "type": "kill_unit_with_tag",
-      "target_tag": "deportistas",
-      "required_amount": 3,
-      "progress": 0,
-      "completed": false,
-      "claimed": false,
-      "reward_coins": 50,
-      "reward_essence": 10
     }
   ],
-  "last_daily_reset": "2026-11-25",
+  "last_daily_reset": "2026-11-26",
   "currencies": {
-    "coins": 1050,
-    "essence": 1089,
+    "coins": 1370,
+    "essence": 1499,
     "tickets": 3
   },
   "battle_pass": {
@@ -1329,15 +1329,26 @@
     ]
   },
   "weekly_calendar": {
-    "current_cycle": 1,
-    "claimed_days": [
-      1,
-      2,
-      3,
-      4,
-      5,
-      6
-    ],
-    "last_claim_date": "2026-11-25"
-  }
+    "current_cycle": 2,
+    "claimed_days": [],
+    "last_claim_date": "2026-11-26"
+  },
+  "tutorial_completed_steps": [
+    "lesson_1",
+    "lesson_2",
+    "lesson_3",
+    "interlude_intro_seen",
+    "interlude_shop",
+    "interlude_collection",
+    "interlude_deckbuilder",
+    "lesson_4"
+  ],
+  "tutorial_claimed_rewards": [
+    "lesson_1",
+    "lesson_2",
+    "lesson_3",
+    "interlude_free_pack",
+    "interlude_essence_400",
+    "lesson_4"
+  ]
 }

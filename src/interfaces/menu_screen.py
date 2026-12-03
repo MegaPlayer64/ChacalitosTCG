@@ -5,6 +5,7 @@ from kivy.clock import Clock
 from kivy.graphics import Color, RoundedRectangle
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
@@ -13,6 +14,7 @@ from server.cloud_sync import CloudSyncManager
 from src.domain.audio_manager import AudioManager
 from src.domain.grid_background import FondoCuadriculado
 from src.infrastructure.path_manager import PathManager
+from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
 
 
 def resolver_logo_seguro() -> str | None:
@@ -141,7 +143,7 @@ class MenuPrincipal(Screen):
         if ruta_logo:
             imagen_logo = Image(
                 source=ruta_logo,
-                size_hint_y=0.31,
+                size_hint_y=0.28,
                 allow_stretch=True,
                 keep_ratio=True,
             )
@@ -152,7 +154,7 @@ class MenuPrincipal(Screen):
                 text="[b]CHACALITOS TCG[/b]",
                 markup=True,
                 font_size='32sp',
-                size_hint_y=0.25,
+                size_hint_y=0.23,
                 color=(0.9, 0.8, 0.2, 1),
             )
             layout_global.add_widget(lbl_titulo_fallback)
@@ -163,63 +165,73 @@ class MenuPrincipal(Screen):
         zona_central = BoxLayout(
             orientation='horizontal',
             spacing=18,
-            size_hint_y=0.61,
+            size_hint_y=0.64,
         )
 
         # Espaciador izquierdo dinámico (centra el menú cuando el submenú está cerrado)
         self.espaciador_izq = BoxLayout(size_hint_x=0.26)
         zona_central.add_widget(self.espaciador_izq)
 
-        # -- Columna Principal de Navegación (5 botones limpios) --
+        # -- Columna Principal de Navegación (6 botones limpios) --
         self.panel_principal = BoxLayout(
             orientation='vertical',
-            spacing=11,
+            spacing=7,
             size_hint_x=0.48,
         )
 
         self.btn_jugar_principal = Button(
             text="⚔️  JUGAR   ▸",
-            font_size='18sp',
+            font_size='17sp',
             bold=True,
             size_hint_y=None,
-            height=52,
+            height=44,
             background_color=(0.20, 0.58, 0.88, 1),
         )
-        btn_mazos = Button(
-            text="🃏  COLECCIÓN Y MAZOS",
-            font_size='15sp',
+        self.btn_tutorial_principal = Button(
+            text="🎓  TUTORIAL (Lección 0/4)",
+            font_size='14sp',
+            bold=True,
             size_hint_y=None,
-            height=46,
+            height=40,
+            background_color=(0.16, 0.62, 0.46, 1),
         )
-        btn_gacha = Button(
-            text="🛒  TIENDA / BANNERS",
-            font_size='15sp',
+        self.btn_mazos = Button(
+            text="🃏  COLECCIÓN Y MAZOS",
+            font_size='14sp',
             size_hint_y=None,
-            height=46,
+            height=40,
+        )
+        self.btn_gacha = Button(
+            text="🛒  TIENDA / BANNERS",
+            font_size='14sp',
+            size_hint_y=None,
+            height=40,
         )
         btn_opciones = Button(
             text="⚙️  OPCIONES",
-            font_size='15sp',
+            font_size='14sp',
             size_hint_y=None,
-            height=46,
+            height=38,
         )
         btn_salir = Button(
             text="🚪  SALIR",
-            font_size='15sp',
+            font_size='14sp',
             size_hint_y=None,
-            height=44,
+            height=36,
             background_color=(0.55, 0.22, 0.22, 1),
         )
 
         self.btn_jugar_principal.bind(on_release=self.toggle_panel_jugar)
-        btn_mazos.bind(on_release=lambda x: self.cambiar_pantalla('inventory_screen'))
-        btn_gacha.bind(on_release=lambda x: self.cambiar_pantalla('banner_screen'))
+        self.btn_tutorial_principal.bind(on_release=lambda x: self.cambiar_pantalla('tutorial_screen'))
+        self.btn_mazos.bind(on_release=lambda x: self.cambiar_pantalla('inventory_screen'))
+        self.btn_gacha.bind(on_release=lambda x: self.cambiar_pantalla('banner_screen'))
         btn_opciones.bind(on_release=lambda x: self.cambiar_pantalla('options_screen'))
         btn_salir.bind(on_release=self.cerrar_aplicacion)
 
         self.panel_principal.add_widget(self.btn_jugar_principal)
-        self.panel_principal.add_widget(btn_mazos)
-        self.panel_principal.add_widget(btn_gacha)
+        self.panel_principal.add_widget(self.btn_tutorial_principal)
+        self.panel_principal.add_widget(self.btn_mazos)
+        self.panel_principal.add_widget(self.btn_gacha)
         self.panel_principal.add_widget(btn_opciones)
         self.panel_principal.add_widget(btn_salir)
         self.panel_principal.add_widget(BoxLayout())  # Empuja los botones hacia arriba ordenadamente
@@ -267,40 +279,55 @@ class MenuPrincipal(Screen):
         cabecera_modos.add_widget(btn_cerrar_modos)
         self.panel_modos.add_widget(cabecera_modos)
 
-        # Tarjetas de los 3 modos de juego
+        # Tarjetas de los modos de juego (incluye Tutorial junto a Torre Arcade)
         modos = [
             (
                 "🎮  PARTIDA LOCAL\n[size=11sp][color=CFD8DC]Duelo rápido vs IA o 2 jugadores locales[/color][/size]",
                 (0.18, 0.48, 0.72, 1),
                 'selection_screen',
+                None,
             ),
             (
                 "🌐  MULTIJUGADOR ONLINE\n[size=11sp][color=CFD8DC]Salas en red contra otros jugadores[/color][/size]",
                 (0.18, 0.58, 0.46, 1),
                 'online_lobby_screen',
+                None,
             ),
             (
                 "🗼  TORRE ARCADE\n[size=11sp][color=CFD8DC]Desafío escalonado piso por piso[/color][/size]",
                 (0.54, 0.30, 0.68, 1),
                 'arcade_screen',
+                'arcade',
+            ),
+            (
+                "🎓  TUTORIAL (Lección 0/4)\n[size=11sp][color=CFD8DC]Aprende combate y economía con Dante[/color][/size]",
+                (0.16, 0.62, 0.46, 1),
+                'tutorial_screen',
+                'tutorial',
             ),
         ]
 
-        for texto_modo, color_btn, pantalla_destino in modos:
+        self.btn_tutorial_modo = None
+        self.btn_arcade_modo = None
+        for texto_modo, color_btn, pantalla_destino, ref_key in modos:
             btn_modo = Button(
                 text=texto_modo,
                 markup=True,
-                font_size='14sp',
+                font_size='13sp',
                 bold=True,
                 size_hint_y=None,
-                height=58,
+                height=48,
                 halign='left',
                 valign='middle',
-                padding=[14, 0],
+                padding=[12, 0],
                 background_color=color_btn,
             )
             btn_modo.bind(size=btn_modo.setter('text_size'))
             btn_modo.bind(on_release=lambda inst, p=pantalla_destino: self.cambiar_pantalla(p))
+            if ref_key == 'tutorial':
+                self.btn_tutorial_modo = btn_modo
+            elif ref_key == 'arcade':
+                self.btn_arcade_modo = btn_modo
             self.panel_modos.add_widget(btn_modo)
 
         self.panel_modos.add_widget(BoxLayout())  # Espaciador inferior interno
@@ -313,13 +340,31 @@ class MenuPrincipal(Screen):
         layout_global.add_widget(zona_central)
 
         # =====================================================================
-        # 4. FOOTER CON VERSIÓN
+        # 4. FOOTER CON VERSIÓN + OVERLAY DE TUTORIAL
         # =====================================================================
         lbl_footer = Label(text="xXmegaplayer64Xx - 2026", font_size='12sp', size_hint_y=None, height=22)
         layout_global.add_widget(lbl_footer)
 
-        self.add_widget(layout_global)
+        root_float = FloatLayout()
+        root_float.add_widget(layout_global)
+        self.tutorial_overlay = DialogueOverlay(
+            default_anchor="bottom",
+            highlight_resolver=self._resolver_highlight_tutorial,
+        )
+        root_float.add_widget(self.tutorial_overlay)
+        self.add_widget(root_float)
         print("   [MenuPrincipal] -> Fin __init__ OK")
+
+    def _resolver_highlight_tutorial(self, key: str):
+        if key == "shop_btn":
+            return self.btn_gacha
+        if key == "collection_btn":
+            return self.btn_mazos
+        if key == "deckbuilder_btn":
+            return self.btn_mazos
+        if key == "tutorial_btn":
+            return self.btn_tutorial_principal
+        return None
 
     # -------------------------------------------------------------------------
     # CONTROL DEL SUBMENÚ LATERAL DE MODOS DE JUEGO
@@ -377,6 +422,8 @@ class MenuPrincipal(Screen):
         App.get_running_app().stop()
 
     def cambiar_pantalla(self, nombre_pantalla):
+        if hasattr(self, 'tutorial_overlay'):
+            self.tutorial_overlay.clear_all()
         self.manager.current = nombre_pantalla
 
     def on_enter(self):
@@ -385,6 +432,69 @@ class MenuPrincipal(Screen):
         Clock.schedule_once(lambda dt: self._iniciar_bgm_seguro(), 0.1)
         self.actualizar_estado_auth()
         self.actualizar_boton_calendario()
+        self.actualizar_boton_tutorial()
+        Clock.schedule_once(self._verificar_interludio_tutorial, 0.25)
+
+    def actualizar_boton_tutorial(self):
+        try:
+            from src.domain.tutorial_manager import TutorialManager
+            done = TutorialManager.get_completed_lessons_count()
+            stage = TutorialManager.get_interlude_stage()
+            if done >= 4:
+                self.btn_tutorial_principal.text = "🎓  TUTORIAL (4/4 ✓)"
+                self.btn_tutorial_principal.background_color = (0.18, 0.55, 0.34, 1)
+            elif stage != "none":
+                self.btn_tutorial_principal.text = f"🎓  TUTORIAL (Lección {done}/4 · Interludio)"
+                self.btn_tutorial_principal.background_color = (0.82, 0.54, 0.14, 1)
+            else:
+                self.btn_tutorial_principal.text = f"🎓  TUTORIAL (Lección {done}/4)"
+                self.btn_tutorial_principal.background_color = (0.16, 0.62, 0.46, 1)
+
+            if getattr(self, 'btn_tutorial_modo', None):
+                self.btn_tutorial_modo.text = (
+                    f"🎓  TUTORIAL (Lección {done}/4)\n"
+                    "[size=11sp][color=CFD8DC]Aprende combate y economía con Dante[/color][/size]"
+                )
+        except Exception as e:
+            print(f">> [MenuPrincipal] Advertencia al actualizar botón de tutorial: {e}")
+
+    def _verificar_interludio_tutorial(self, _dt):
+        try:
+            from src.domain.tutorial_manager import TutorialManager
+            self.tutorial_overlay.clear_all()
+            stage = TutorialManager.get_interlude_stage()
+            if stage == "none":
+                return
+
+            interlude = TutorialManager.get_interlude_config()
+            if stage == "shop":
+                node = interlude.get("shop_intro")
+                if node:
+                    self.tutorial_overlay.enqueue_step(
+                        node,
+                        on_step_closed=lambda _sid, _n: TutorialManager.mark_step_completed("interlude_intro_seen"),
+                    )
+            elif stage == "collection":
+                self.tutorial_overlay.enqueue_step({
+                    "step_id": "interlude_goto_collection",
+                    "speaker": "Dante",
+                    "speaker_card_id": 7,
+                    "highlight": ["collection_btn"],
+                    "lines": [
+                        "Ya tienes tu Esencia de regalo. Entra a [b]COLECCIÓN Y MAZOS[/b] y busca a [b]Margarita (Vintage)[/b] (#56) para fabricar sus 4 copias."
+                    ],
+                })
+            elif stage == "deckbuilder":
+                node = interlude.get("deckbuilder_intro")
+                if node:
+                    cloned = dict(node)
+                    cloned["highlight"] = ["deckbuilder_btn", "tutorial_btn"]
+                    self.tutorial_overlay.enqueue_step(
+                        cloned,
+                        on_step_closed=lambda _sid, _n: TutorialManager.mark_step_completed("interlude_deckbuilder"),
+                    )
+        except Exception as e:
+            print(f">> [MenuPrincipal] Advertencia en interludio de tutorial: {e}")
 
     def actualizar_boton_calendario(self):
         """Actualiza el icono y color del botón del calendario si hay recompensa diaria pendiente."""

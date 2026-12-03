@@ -1,10 +1,12 @@
 import csv
 import json
 import os
+from kivy.clock import Clock
 from kivy.graphics import Color, RoundedRectangle
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
@@ -17,38 +19,38 @@ from src.domain.card_styles import apply_card_theme, get_rarity_markup
 from src.infrastructure.loaders.card_loader import CardLoader
 from src.infrastructure.path_manager import PathManager
 from src.interfaces.widgets.card_art_widget import CardArtWidget
+from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
 
 
 # ==========================================
 # 1. CAPA / MODAL DE INSPECCIÓN DE CARTA
 # ==========================================
 class ModalDetalleCarta(ModalView):
-    def __init__(self, datos_carta, **kwargs):
-        super().__init__(size_hint=(0.76, 0.86), auto_dismiss=True, **kwargs)
+    def __init__(self, datos_carta, esencia_actual=0, on_inventory_changed=None, **kwargs):
+        super().__init__(size_hint=(0.76, 0.88), auto_dismiss=True, **kwargs)
+        from src.domain.craft_system import CraftSystem
+
+        self.datos_carta = datos_carta
+        self.esencia_actual = int(esencia_actual)
+        self.on_inventory_changed = on_inventory_changed
 
         obj = datos_carta["objeto"]
         tipo = datos_carta["tipo"]
         rareza = datos_carta["rareza"]
-        cantidad = datos_carta.get("cantidad", 0)
+        self.cantidad = int(datos_carta.get("cantidad", 0))
         tematica = datos_carta.get("tematica", "General")
         grupos_str = ", ".join(datos_carta["grupos"]) if datos_carta["grupos"] else "Ninguno"
         desc = getattr(obj, "description", getattr(obj, "descripcion", "Sin descripción disponible."))
 
         if tipo == "spell":
-            color_header = "[color=bb88ff]"
-            tipo_legible = "Truco"
+            self.color_header = "[color=bb88ff]"
+            self.tipo_legible = "Truco"
         elif tipo == "building":
-            color_header = "[color=88ffbb]"
-            tipo_legible = "Entorno"
+            self.color_header = "[color=88ffbb]"
+            self.tipo_legible = "Entorno"
         else:
-            color_header = "[color=88ccff]"
-            tipo_legible = "Unidad"
-
-        estado_coleccion = (
-            f"[color=66ff99]Poseídas: {cantidad}/4[/color]"
-            if cantidad > 0
-            else "[color=ff8888]🔒 No obtenida (0/4)[/color]"
-        )
+            self.color_header = "[color=88ccff]"
+            self.tipo_legible = "Unidad"
 
         layout_contenido = BoxLayout(orientation="vertical", padding=18, spacing=8)
         with layout_contenido.canvas.before:
@@ -60,33 +62,33 @@ class ModalDetalleCarta(ModalView):
         )
 
         # Encabezado: ID, Nombre, Coste, Rareza y Estado
-        lbl_titulo = Label(
-            text=(
-                f"{color_header}[b]#{datos_carta['id']} · {obj.name.upper()}[/b][/color]\n"
-                f"[size=13sp]Coste: {obj.cost}E  |  {rareza} ({tipo_legible})  |  {estado_coleccion}[/size]"
-            ),
+        self.lbl_titulo = Label(
+            text="",
             markup=True,
             font_size="19sp",
             size_hint_y=0.14,
             halign="center",
             valign="middle",
         )
-        lbl_titulo.bind(size=lbl_titulo.setter("text_size"))
-        layout_contenido.add_widget(lbl_titulo)
+        self.lbl_titulo.bind(size=self.lbl_titulo.setter("text_size"))
+        self._refrescar_titulo()
+        layout_contenido.add_widget(self.lbl_titulo)
 
         # Arte Grande de la Carta
         card_id = datos_carta.get("id")
         if card_id is not None:
-            art_widget = CardArtWidget(
+            self.art_widget = CardArtWidget(
                 card_id=card_id,
                 is_detail=True,
                 size_hint=(None, None),
-                size=(180, 155),
+                size=(170, 145),
                 pos_hint={"center_x": 0.5},
             )
-            if cantidad == 0:
-                art_widget.opacity = 0.65
-            layout_contenido.add_widget(art_widget)
+            if self.cantidad == 0:
+                self.art_widget.opacity = 0.65
+            layout_contenido.add_widget(self.art_widget)
+        else:
+            self.art_widget = None
 
         # Estadísticas de combate si es UNIDAD
         if tipo == "unit":
@@ -104,7 +106,7 @@ class ModalDetalleCarta(ModalView):
                 ),
                 markup=True,
                 font_size="14sp",
-                size_hint_y=0.09,
+                size_hint_y=0.08,
                 halign="center",
             )
             layout_contenido.add_widget(lbl_stats)
@@ -117,7 +119,7 @@ class ModalDetalleCarta(ModalView):
             ),
             markup=True,
             font_size="13sp",
-            size_hint_y=0.11,
+            size_hint_y=0.10,
             halign="center",
             valign="middle",
         )
@@ -125,7 +127,7 @@ class ModalDetalleCarta(ModalView):
         layout_contenido.add_widget(lbl_tags)
 
         # Descripción / Habilidad Especial
-        scroll_desc = ScrollView(size_hint_y=0.34)
+        scroll_desc = ScrollView(size_hint_y=0.28)
         lbl_desc = Label(
             text=f"[i]{desc}[/i]",
             markup=True,
@@ -140,10 +142,38 @@ class ModalDetalleCarta(ModalView):
         scroll_desc.add_widget(lbl_desc)
         layout_contenido.add_widget(scroll_desc)
 
+        # Barra de Fabricación con Esencia
+        self.costo_craft = CraftSystem.obtener_costo_fabricacion(rareza) if tipo != "Ficha" else None
+        craft_bar = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=0.11)
+
+        self.lbl_craft_feedback = Label(
+            text=f"✨ Tu Esencia: [b]{self.esencia_actual}[/b]",
+            markup=True,
+            font_size="13sp",
+            halign="left",
+            valign="middle",
+            size_hint_x=0.50,
+        )
+        self.lbl_craft_feedback.bind(size=self.lbl_craft_feedback.setter("text_size"))
+
+        self.btn_fabricar = Button(
+            text=f"✨ Fabricar +1 ({self.costo_craft} ✨)" if self.costo_craft else "No fabricable",
+            font_size="13sp",
+            bold=True,
+            size_hint_x=0.50,
+            background_color=(0.18, 0.56, 0.78, 1) if self.costo_craft else (0.35, 0.35, 0.35, 1),
+        )
+        self.btn_fabricar.bind(on_release=self._on_fabricar_click)
+        self._actualizar_boton_fabricar()
+
+        craft_bar.add_widget(self.lbl_craft_feedback)
+        craft_bar.add_widget(self.btn_fabricar)
+        layout_contenido.add_widget(craft_bar)
+
         # Botón para cerrar
         btn_cerrar = Button(
             text="CERRAR",
-            size_hint_y=0.10,
+            size_hint_y=0.09,
             size_hint_x=0.5,
             pos_hint={"center_x": 0.5},
             background_color=(0.8, 0.22, 0.22, 1),
@@ -154,12 +184,65 @@ class ModalDetalleCarta(ModalView):
 
         self.add_widget(layout_contenido)
 
+    def _refrescar_titulo(self):
+        obj = self.datos_carta["objeto"]
+        rareza = self.datos_carta["rareza"]
+        estado_coleccion = (
+            f"[color=66ff99]Poseídas: {self.cantidad}/4[/color]"
+            if self.cantidad > 0
+            else "[color=ff8888]🔒 No obtenida (0/4)[/color]"
+        )
+        self.lbl_titulo.text = (
+            f"{self.color_header}[b]#{self.datos_carta['id']} · {obj.name.upper()}[/b][/color]\n"
+            f"[size=13sp]Coste: {obj.cost}E  |  {rareza} ({self.tipo_legible})  |  {estado_coleccion}[/size]"
+        )
+
+    def _actualizar_boton_fabricar(self):
+        if not self.costo_craft:
+            self.btn_fabricar.text = "No fabricable"
+            self.btn_fabricar.disabled = True
+            self.btn_fabricar.background_color = (0.35, 0.35, 0.35, 1)
+        elif self.cantidad >= 4:
+            self.btn_fabricar.text = "✓ Máximo (4/4)"
+            self.btn_fabricar.disabled = True
+            self.btn_fabricar.background_color = (0.25, 0.55, 0.35, 1)
+        elif self.esencia_actual < self.costo_craft:
+            self.btn_fabricar.text = f"✨ Fabricar +1 ({self.costo_craft} ✨)"
+            self.btn_fabricar.disabled = True
+            self.btn_fabricar.background_color = (0.45, 0.32, 0.32, 1)
+        else:
+            self.btn_fabricar.text = f"✨ Fabricar +1 ({self.costo_craft} ✨)"
+            self.btn_fabricar.disabled = False
+            self.btn_fabricar.background_color = (0.18, 0.56, 0.78, 1)
+
+    def _on_fabricar_click(self, _instance):
+        from src.domain.craft_system import CraftSystem
+
+        res = CraftSystem.fabricar_carta(self.datos_carta["id"], cantidad=1)
+        if res.get("exito"):
+            self.cantidad = int(res["nueva_cantidad"])
+            self.esencia_actual = int(res["nueva_esencia"])
+            self.datos_carta["cantidad"] = self.cantidad
+            if self.art_widget:
+                self.art_widget.opacity = 1.0
+            self._refrescar_titulo()
+            self._actualizar_boton_fabricar()
+            self.lbl_craft_feedback.text = (
+                f"[color=69f0ae]{res['mensaje']}[/color]\n"
+                f"✨ Esencia restante: [b]{self.esencia_actual}[/b]"
+            )
+            if self.on_inventory_changed:
+                self.on_inventory_changed()
+        else:
+            self.lbl_craft_feedback.text = f"[color=ff6666]{res.get('mensaje', 'No se pudo fabricar.')}[/color]"
+            self._actualizar_boton_fabricar()
+
 
 # ==========================================
 # 2. TARJETA DEL ÁLBUM
 # ==========================================
 class TarjetaAlbum(ButtonBehavior, BoxLayout):
-    def __init__(self, datos_carta, **kwargs):
+    def __init__(self, datos_carta, get_esencia_cb=None, on_inventory_changed=None, **kwargs):
         super().__init__(
             orientation="vertical",
             size_hint_y=None,
@@ -169,6 +252,8 @@ class TarjetaAlbum(ButtonBehavior, BoxLayout):
             **kwargs,
         )
         self.datos_carta = datos_carta
+        self.get_esencia_cb = get_esencia_cb
+        self.on_inventory_changed = on_inventory_changed
 
         card_id = datos_carta.get("id")
         nombre = datos_carta.get("nombre", "Sin Nombre")
@@ -219,7 +304,15 @@ class TarjetaAlbum(ButtonBehavior, BoxLayout):
         apply_card_theme(widget=self, rarity=rareza, card_type=tipo)
         self.opacity = 1.0 if poseida else 0.48
 
-        self.bind(on_release=lambda instance: ModalDetalleCarta(self.datos_carta).open())
+        self.bind(on_release=self._abrir_detalle)
+
+    def _abrir_detalle(self, _instance):
+        esencia = self.get_esencia_cb() if self.get_esencia_cb else 0
+        ModalDetalleCarta(
+            self.datos_carta,
+            esencia_actual=esencia,
+            on_inventory_changed=self.on_inventory_changed,
+        ).open()
 
 
 # ==========================================
@@ -239,6 +332,7 @@ class PantallaInventario(Screen):
         self.ruta_perfil = PathManager.get_user_profile_path()
         self.coleccion_datos = []
         self._mapa_tematicas_csv = {}
+        self.esencia_actual = 0
 
         layout_principal = BoxLayout(orientation="vertical", padding=10, spacing=8)
 
@@ -346,17 +440,59 @@ class PantallaInventario(Screen):
             size_hint_x=0.40,
         )
         btn_crear_mazo.bind(on_release=self.abrir_deck_builder)
+        self.btn_crear_mazo = btn_crear_mazo
 
         layout_botones.add_widget(btn_volver)
         layout_botones.add_widget(btn_reciclar)
         layout_botones.add_widget(btn_crear_mazo)
 
         layout_principal.add_widget(layout_botones)
-        self.add_widget(layout_principal)
+
+        root_float = FloatLayout()
+        root_float.add_widget(layout_principal)
+        self.tutorial_overlay = DialogueOverlay(
+            position="top",
+            top_hint=0.96,
+            highlight_resolver=self._resolver_highlight_tutorial,
+        )
+        root_float.add_widget(self.tutorial_overlay)
+        self.add_widget(root_float)
+
+    def _resolver_highlight_tutorial(self, key: str):
+        if key == "collection_btn":
+            return self.txt_buscar
+        if key == "deckbuilder_btn":
+            return self.btn_crear_mazo
+        return None
 
     def on_enter(self):
+        from src.domain.tutorial_manager import TutorialManager
+
         self._cargar_tematicas_desde_csv()
+        stage = TutorialManager.get_interlude_stage()
+        if stage == "collection":
+            TutorialManager.grant_interlude_essence(400)
+            if self.spn_faltantes.text == "Faltantes: Ocultar":
+                self.spn_faltantes.text = "Faltantes: Al final"
+
         self.cargar_inventario_desde_json()
+        self.tutorial_overlay.clear_all()
+        if stage == "collection":
+            Clock.schedule_once(self._mostrar_guia_coleccion_tutorial, 0.2)
+
+    def _mostrar_guia_coleccion_tutorial(self, _dt):
+        node = {
+            "step_id": "interlude_collection_tip",
+            "speaker": "Dante",
+            "speaker_card_id": 7,
+            "anchor": "top",
+            "highlight": ["collection_btn", "deckbuilder_btn"],
+            "lines": [
+                "Usa el buscador arriba para encontrar a [b]Margarita (Vintage)[/b] (#56), tócala y presiona 'Fabricar +1' (100 ✨) hasta tener 4 copias.",
+                "Cuando estés listo (o si prefieres guardar tu Esencia), pulsa [b]CREAR O EDITAR MAZO[/b] abajo a la derecha."
+            ],
+        }
+        self.tutorial_overlay.enqueue_step(node)
 
     def _cargar_tematicas_desde_csv(self):
         """Lee la columna Temática de cards.csv como respaldo seguro por ID."""
@@ -411,6 +547,7 @@ class PantallaInventario(Screen):
         usuario = perfil_data.get("username", "Jugador")
         monedas = perfil_data.get("coins", 0)
         esencia = perfil_data.get("craft_essence", 0)
+        self.esencia_actual = int(esencia)
         inventario_usuario = perfil_data.get("inventory", {})
 
         self.coleccion_datos.clear()
@@ -508,8 +645,20 @@ class PantallaInventario(Screen):
 
         # 1. Filtro de disponibilidad (Faltantes: Ocultar / Al final / Entremedio)
         modo_faltantes = self.spn_faltantes.text
+        query = self.txt_buscar.text.strip().lower()
         if modo_faltantes == "Faltantes: Ocultar":
-            cartas_filtradas = [c for c in cartas_filtradas if c["cantidad"] > 0]
+            poseidas = [c for c in cartas_filtradas if c["cantidad"] > 0]
+            # Si busca por texto y no tiene copias propias, permitir ver faltantes fabricables
+            if query:
+                poseidas_match = [
+                    c for c in poseidas if query in c["nombre"].lower() or str(c["id"]) == query.lstrip("#")
+                ]
+                if not poseidas_match:
+                    pass
+                else:
+                    cartas_filtradas = poseidas
+            else:
+                cartas_filtradas = poseidas
 
         # 2. Filtro por Tipo de carta
         tipo_sel = self.spn_tipo.text
@@ -563,7 +712,11 @@ class PantallaInventario(Screen):
             return
 
         for c in cartas_filtradas:
-            tarjeta = TarjetaAlbum(datos_carta=c)
+            tarjeta = TarjetaAlbum(
+                datos_carta=c,
+                get_esencia_cb=lambda: self.esencia_actual,
+                on_inventory_changed=self.cargar_inventario_desde_json,
+            )
             self.grilla_cartas.add_widget(tarjeta)
 
     def ejecutar_reciclaje_ui(self, instance):
@@ -579,7 +732,15 @@ class PantallaInventario(Screen):
             self.lbl_titulo.text = f"❌ {resultado['mensaje']}"
 
     def cambiar_a_menu(self):
+        from src.domain.tutorial_manager import TutorialManager
+        if TutorialManager.get_interlude_stage() == "collection":
+            TutorialManager.mark_step_completed("interlude_collection")
+        self.tutorial_overlay.clear_all()
         self.manager.current = "menu_screen"
 
     def abrir_deck_builder(self, instance):
+        from src.domain.tutorial_manager import TutorialManager
+        if TutorialManager.get_interlude_stage() == "collection":
+            TutorialManager.mark_step_completed("interlude_collection")
+        self.tutorial_overlay.clear_all()
         self.manager.current = "deck_builder_screen"

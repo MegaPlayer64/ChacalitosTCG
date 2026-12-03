@@ -235,6 +235,7 @@ class PantallaJuego(Screen):
 
         btn_habilidad = Button(text="Usar\nHabilidad", size_hint_x=0.3, background_color=(0.6, 0.2, 0.8, 1))
         btn_habilidad.bind(on_release=self.activar_habilidad_unidad)
+        self.btn_habilidad = btn_habilidad
 
         barra_info.add_widget(self.lbl_j1)
         barra_info.add_widget(btn_rendirse)
@@ -308,9 +309,21 @@ class PantallaJuego(Screen):
         )
         self.capa_efectos.add_widget(self.banner_aviso)
 
+        # --- 5. CAPA OVERLAY DE DIÁLOGOS DE TUTORIAL (No bloqueante) ---
+        from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
+        self.tutorial_overlay = DialogueOverlay(
+            position="top",
+            top_hint=0.84,
+            highlight_resolver=self._resolver_highlight_tutorial,
+        )
+        self.add_widget(self.tutorial_overlay)
+
         self.game_state = None
         self.ai_controller = None
         self.carta_seleccionada_index = None
+        self.tutorial_director = None
+        self._finalizando_partida = False
+        self._pendiente_fin_tutorial = None
 
     # =========================================================================
     # MOTOR DE ANIMACIONES LEVES (FEEDBACK VISUAL SIN BLOQUEAR INPUT)
@@ -551,6 +564,8 @@ class PantallaJuego(Screen):
                 self._texto_flotante_en_widget(
                     self.celdas_graficas.get(coord_hab), "[color=ea80fc]✦ Habilidad[/color]", offset_y=12
                 )
+
+        self._emitir_eventos_tutorial_diff(snap_antes, accion, carta_jugada)
 
     # =========================================================================
     # LÓGICA DE TURNO, RED Y EVENTOS DE TABLERO
@@ -1049,7 +1064,7 @@ class PantallaJuego(Screen):
                     from interfaces.controllers.ai_controller import AIController
 
                     def _dificultad(tipo):
-                        if 'Fácil' in tipo:
+                        if 'Tutorial' in tipo or 'Fácil' in tipo:
                             return 'EASY'
                         if 'Normal' in tipo:
                             return 'MEDIUM'
@@ -1062,7 +1077,20 @@ class PantallaJuego(Screen):
             elif p1.is_ai:
                 self.ai_controller = _crear_controller(settings['p1']['tipo'], p_id=0)
 
-        self.game_state = GameState([p1, p2], deck1, deck2, seed=getattr(self.manager, 'online_seed', None))
+        es_tutorial = not is_online and settings.get('mode') == 'tutorial'
+        base_hp = settings.get('base_hp', 80) if es_tutorial else 80
+        opening_hand_p1 = settings.get('opening_hand') if es_tutorial else None
+        first_player_id = settings.get('first_player_id', 0) if es_tutorial else None
+
+        self.game_state = GameState(
+            [p1, p2],
+            deck1,
+            deck2,
+            seed=getattr(self.manager, 'online_seed', None),
+            base_hp=base_hp,
+            opening_hand_p1=opening_hand_p1,
+            first_player_id=first_player_id,
+        )
 
         if not is_online and settings.get('mode') == 'arcade':
             stage_data = settings.get('stage_data', {})
@@ -1088,9 +1116,22 @@ class PantallaJuego(Screen):
         self._online_result_reported = False
         self._ia_corriendo = False
         self._ia_fallos_consecutivos = 0
+        self._finalizando_partida = False
+        self._pendiente_fin_tutorial = None
+        self.tutorial_director = None
+        self.tutorial_overlay.clear_all()
+
+        if es_tutorial:
+            from src.domain.tutorial_manager import TutorialBattleDirector, TutorialManager
+            lesson_data = TutorialManager.get_lesson_by_id(settings.get('lesson_id', ''))
+            if lesson_data:
+                self.tutorial_director = TutorialBattleDirector(lesson_data)
 
         self.actualizar_interfaz_completa()
         Clock.schedule_once(lambda dt: self._animar_cambio_turno(), 0.2)
+
+        if self.tutorial_director:
+            Clock.schedule_once(self._iniciar_dialogos_tutorial, 0.25)
 
         if not is_online:
             self._ejecutar_turno_ia_si_toca()
@@ -1196,6 +1237,13 @@ class PantallaJuego(Screen):
             self._ia_corriendo = False
 
     def finalizar_partida_ui(self, ganador_obj, perdedor_obj):
+        if getattr(self, '_finalizando_partida', False):
+            return
+        self._finalizando_partida = True
+        self._ia_corriendo = False
+        if self.game_state:
+            self.game_state.game_over = True
+
         is_online = getattr(self.manager, 'is_online_game', False)
         local_role = getattr(self.manager, 'online_role', 0) if is_online else 0
 
@@ -1204,7 +1252,7 @@ class PantallaJuego(Screen):
                 self._online_result_reported = True
                 self.manager.online_controller.report_match_result(ganador_obj.id)
 
-        def _cambiar(dt):
+        def _cambiar(dt=0):
             pantalla_resultados = self.manager.get_screen('result_screen')
             turnos_jugados = (
                 getattr(self.game_state, 'turn_number', getattr(self.game_state, 'turn', 1))
@@ -1220,7 +1268,164 @@ class PantallaJuego(Screen):
             )
             self.manager.current = 'result_screen'
 
+        if getattr(self, 'tutorial_director', None):
+            res_str = "win" if ganador_obj.id == 0 else "loss"
+            nodos_fin = self.tutorial_director.handle_event("on_match_end", game_state=self.game_state, result=res_str)
+            if nodos_fin:
+                self._pendiente_fin_tutorial = _cambiar
+                self.tutorial_overlay.enqueue_steps(nodos_fin, on_step_closed=self._al_cerrar_dialogo_tutorial)
+                return
+            elif self.tutorial_overlay.is_active:
+                self._pendiente_fin_tutorial = _cambiar
+                return
+
         Clock.schedule_once(_cambiar, 0.35)
+
+    def _iniciar_dialogos_tutorial(self, _dt):
+        if not self.tutorial_director:
+            return
+        nodos = self.tutorial_director.handle_event("on_match_start", game_state=self.game_state)
+        nodos_t1 = self.tutorial_director.handle_event(
+            "on_turn_start",
+            game_state=self.game_state,
+            turn=getattr(self.game_state, "turn_number", 1),
+            side="player" if self.game_state.current_player_id == 0 else "ai",
+        )
+        todos = nodos + nodos_t1
+        if todos:
+            self.tutorial_overlay.enqueue_steps(todos, on_step_closed=self._al_cerrar_dialogo_tutorial)
+
+    def _al_cerrar_dialogo_tutorial(self, step_id, _node):
+        if not self.tutorial_director:
+            return
+        encadenados = self.tutorial_director.handle_event(
+            "on_dialog_closed", game_state=self.game_state, step_id=step_id
+        )
+        if encadenados:
+            self.tutorial_overlay.enqueue_steps(encadenados, on_step_closed=self._al_cerrar_dialogo_tutorial)
+            return
+        if self._pendiente_fin_tutorial and not self.tutorial_overlay._node_queue:
+            cb = self._pendiente_fin_tutorial
+            self._pendiente_fin_tutorial = None
+            Clock.schedule_once(cb, 0.15)
+
+    def _resolver_highlight_tutorial(self, key: str):
+        if key == "hand":
+            return self.layout_mano
+        if key == "energy":
+            return self.lbl_j1
+        if key == "active_skill_btn":
+            return self.btn_habilidad
+        if key == "deploy_zone":
+            celdas = [
+                self.celdas_graficas.get((x, y))
+                for x in (0, 1)
+                for y in range(5)
+                if self.celdas_graficas.get((x, y)) is not None
+            ]
+            if not celdas:
+                return None
+            xs, ys, rs, ts = [], [], [], []
+            for c in celdas:
+                wx, wy = c.to_window(c.x, c.y)
+                lx, ly = self.tutorial_overlay.to_widget(wx, wy)
+                xs.append(lx)
+                ys.append(ly)
+                rs.append(lx + c.width)
+                ts.append(ly + c.height)
+            min_x, min_y = min(xs), min(ys)
+            return (min_x, min_y, max(rs) - min_x, max(ts) - min_y)
+        return None
+
+    def _emitir_eventos_tutorial_diff(self, snap_antes: dict, accion: Action, carta_jugada=None):
+        director = getattr(self, "tutorial_director", None)
+        if (
+            not director
+            or not self.game_state
+            or getattr(self, "_finalizando_partida", False)
+            or getattr(self.game_state, "game_over", False)
+        ):
+            return
+
+        eventos_a_encolar = []
+
+        # 1. Daño recibido por unidades aliadas (owner_id == 0)
+        unidades_prev = snap_antes.get("unidades", {})
+        for (cx, cy), u in self.game_state.board.grid.items():
+            if getattr(u, "owner_id", None) == 0 and id(u) in unidades_prev:
+                hp_prev = unidades_prev[id(u)]["health"]
+                if getattr(u, "health", hp_prev) < hp_prev:
+                    eventos_a_encolar.extend(
+                        director.handle_event(
+                            "on_ally_damaged",
+                            game_state=self.game_state,
+                            card_id=int(getattr(u, "id", -1)),
+                        )
+                    )
+
+        # 2. Acciones ejecutadas por el jugador local
+        side_accion = "player" if int(accion.player_id) == 0 else "ai"
+        if accion.type == ActionType.PLAY_CARD and carta_jugada is not None:
+            cid = int(getattr(carta_jugada, "id", -1))
+            c_type = str(getattr(carta_jugada, "card_type", "unit")).lower()
+            if c_type in ("building", "environment"):
+                eventos_a_encolar.extend(
+                    director.handle_event("on_building_played", game_state=self.game_state, card_id=cid, side=side_accion)
+                )
+            else:
+                fusion_ids = {69, 86, 87, 89, 110, 111, 117, 120, 159, 172}
+                to_pos = accion.payload.get("to")
+                colocada = self.game_state.board.get_unit_at(*to_pos) if isinstance(to_pos, tuple) else None
+                if cid in fusion_ids:
+                    eventos_a_encolar.extend(
+                        director.handle_event("on_fusion", game_state=self.game_state, card_id=cid, side=side_accion)
+                    )
+                elif colocada and getattr(colocada, "evolution", False):
+                    eventos_a_encolar.extend(
+                        director.handle_event("on_evolution", game_state=self.game_state, card_id=cid, side=side_accion)
+                    )
+                eventos_a_encolar.extend(
+                    director.handle_event("on_unit_summoned", game_state=self.game_state, card_id=cid, side=side_accion)
+                )
+
+        elif accion.type == ActionType.MOVE:
+            to_pos = accion.payload.get("to")
+            movida = self.game_state.board.get_unit_at(*to_pos) if isinstance(to_pos, tuple) else None
+            cid = int(getattr(movida, "id", -1)) if movida else None
+            eventos_a_encolar.extend(
+                director.handle_event("on_unit_moved", game_state=self.game_state, card_id=cid, side=side_accion)
+            )
+
+        elif accion.type == ActionType.ATTACK:
+            t_type = "base" if accion.payload.get("target") == "B" else "unit"
+            eventos_a_encolar.extend(
+                director.handle_event("on_attack_declared", game_state=self.game_state, target_type=t_type, side=side_accion)
+            )
+
+        elif accion.type == ActionType.PLAY_SPELL and carta_jugada is not None:
+            cid = int(getattr(carta_jugada, "id", -1))
+            eventos_a_encolar.extend(
+                director.handle_event("on_spell_played", game_state=self.game_state, card_id=cid, side=side_accion)
+            )
+
+        elif accion.type == ActionType.ACTIVATE_ABILITY:
+            fx, fy = accion.payload.get("from", (-1, -1))
+            u = self.game_state.board.get_unit_at(fx, fy)
+            cid = int(getattr(u, "id", -1)) if u else None
+            eventos_a_encolar.extend(
+                director.handle_event("on_active_ability_used", game_state=self.game_state, card_id=cid, side=side_accion)
+            )
+
+        # 3. Cambio de turno
+        if self.game_state.current_player_id != snap_antes.get("current_player_id") and not getattr(self.game_state, "game_over", False):
+            side_nuevo = "player" if self.game_state.current_player_id == 0 else "ai"
+            turn_num = getattr(self.game_state, "turn_number", getattr(self.game_state, "turn", 1))
+            eventos_a_encolar.extend(
+                director.handle_event("on_turn_start", game_state=self.game_state, turn=turn_num, side=side_nuevo)
+            )
+
+        if eventos_a_encolar:
+            self.tutorial_overlay.enqueue_steps(eventos_a_encolar, on_step_closed=self._al_cerrar_dialogo_tutorial)
 
     def activar_habilidad_unidad(self, instance=None):
         if not self.is_my_turn():
@@ -1278,4 +1483,10 @@ class PantallaJuego(Screen):
 
     def volver_al_menu(self):
         self._ia_corriendo = False
-        self.manager.current = 'menu_screen'
+        if hasattr(self, 'tutorial_overlay'):
+            self.tutorial_overlay.clear_all()
+        settings = getattr(self.manager.app, 'game_settings', None) or {}
+        if settings.get('mode') == 'tutorial' and self.manager.has_screen('tutorial_screen'):
+            self.manager.current = 'tutorial_screen'
+        else:
+            self.manager.current = 'menu_screen'

@@ -69,13 +69,25 @@ class PantallaVersus(Screen):
         if settings:
             # Configurar visualmente J1
             self.lbl_p1_tipo.text = f"Tipo: {settings['p1']['tipo']}"
-            nombre_mazo_p1 = os.path.basename(settings['p1']['mazo']).replace('.json', '')
+            mazo_p1 = settings['p1']['mazo']
+            if settings['p1'].get('deck_label'):
+                nombre_mazo_p1 = settings['p1']['deck_label']
+            elif isinstance(mazo_p1, list):
+                nombre_mazo_p1 = f"Mazo Práctica ({len(mazo_p1)} cartas)"
+            else:
+                nombre_mazo_p1 = os.path.basename(str(mazo_p1)).replace('.json', '')
             self.lbl_p1_mazo.text = f"[color=aaffaa]Mazo:\n{nombre_mazo_p1}[/color]"
             self.lbl_p1_mazo.markup = True
             
             # Configurar visualmente J2
             self.lbl_p2_tipo.text = f"Tipo: {settings['p2']['tipo']}"
-            nombre_mazo_p2 = os.path.basename(settings['p2']['mazo']).replace('.json', '')
+            mazo_p2 = settings['p2']['mazo']
+            if settings['p2'].get('deck_label'):
+                nombre_mazo_p2 = settings['p2']['deck_label']
+            elif isinstance(mazo_p2, list):
+                nombre_mazo_p2 = f"Mazo Práctica IA ({len(mazo_p2)} cartas)"
+            else:
+                nombre_mazo_p2 = os.path.basename(str(mazo_p2)).replace('.json', '')
             self.lbl_p2_mazo.text = f"[color=ffaaaa]Mazo:\n{nombre_mazo_p2}[/color]"
             self.lbl_p2_mazo.markup = True
             

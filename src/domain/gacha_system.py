@@ -89,6 +89,10 @@ class GachaSystem:
 
     @classmethod
     def _filtrar_pool_banner(cls, tipo_banner_upper: str, cartas_colectables: list):
+        if tipo_banner_upper == "TUTORIAL_CLASSIC_59":
+            pool_clasico = [c for c in cartas_colectables if 1 <= int(c.id) <= 59]
+            return pool_clasico, set(), False
+
         clave = cls.BANNER_ALIASES.get(tipo_banner_upper, tipo_banner_upper)
         config = cls.BANNERS.get(clave)
 
@@ -134,8 +138,18 @@ class GachaSystem:
         with open(ruta_perfil, "r", encoding="utf-8") as f:
             perfil = json.load(f)
 
+        tipo_banner_upper = tipo_banner.upper()
+        es_sobre_tutorial = tipo_banner_upper == "TUTORIAL_CLASSIC_59"
+
         # Validación de costo
-        if pago_con_ticket:
+        if es_sobre_tutorial:
+            claimed = perfil.setdefault("tutorial_claimed_rewards", [])
+            if "interlude_free_pack" in claimed:
+                return {"exito": False, "mensaje": "El Sobre Clásico gratuito del tutorial ya fue reclamado."}
+            costo = 0
+            pago_con_ticket = False
+            cantidad_cartas = 5
+        elif pago_con_ticket:
             costo_tickets = 1
             if perfil.get("tickets", 0) < costo_tickets:
                 return {"exito": False, "mensaje": "¡No tienes suficientes Tickets! 🎟️"}
@@ -154,7 +168,6 @@ class GachaSystem:
 
         # 2. FILTRAR EL POOL SEGÚN EL BANNER ELEGIDO
         multiplicador_rate_up = 2.0
-        tipo_banner_upper = tipo_banner.upper()
         pool_banner, ids_destacadas, permitir_excelencias = cls._filtrar_pool_banner(
             tipo_banner_upper, cartas_colectables
         )
@@ -231,7 +244,12 @@ class GachaSystem:
             perfil["inventory"][card_id_str] = perfil["inventory"].get(card_id_str, 0) + 1
 
         # 4. DESCONTAR MONEDAS O TICKETS Y GUARDAR PERFIL
-        if pago_con_ticket:
+        if es_sobre_tutorial:
+            perfil.setdefault("tutorial_claimed_rewards", []).append("interlude_free_pack")
+            steps = perfil.setdefault("tutorial_completed_steps", [])
+            if "interlude_shop" not in steps:
+                steps.append("interlude_shop")
+        elif pago_con_ticket:
             perfil["tickets"] -= 1
             print(f"[🎟️] Tickets restantes: {perfil['tickets']}")
         else:

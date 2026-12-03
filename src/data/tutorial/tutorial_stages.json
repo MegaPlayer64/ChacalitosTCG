@@ -1,0 +1,351 @@
+{
+  "lessons": [
+    {
+      "id": "lesson_1",
+      "index": 0,
+      "title": "1. Primer Timbre: Tablero, Curación y Base",
+      "desc": "Aprende a invocar tropas, moverlas, aprovechar el Rango 2 de Sofi, usar Trucos de curación y atacar la Base rival.",
+      "base_hp": 15,
+      "ai_type": "IA Tutorial",
+      "player_deck": [8, 8, 7, 7, 14, 14, 9, 9, 41, 41, 34, 34],
+      "ai_deck": [1, 1, 16, 16, 18, 18, 20, 20, 27, 27, 34, 34],
+      "opening_hand": [8, 7, 14, 41],
+      "reward": {
+        "coins": 30,
+        "tickets": 0,
+        "essence": 0,
+        "cards": []
+      },
+      "dialogues": [
+        {
+          "step_id": "l1_intro",
+          "trigger": "on_match_start",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "¡Buena! Bienvenido al liceo. Soy Dante y te voy a enseñar cómo funcionan los duelos acá antes de que te metas a los recreos."
+          ]
+        },
+        {
+          "step_id": "l1_mano",
+          "trigger": "on_dialog_closed",
+          "after_step": "l1_intro",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "highlight": ["hand", "energy"],
+          "lines": [
+            "Mira abajo: esa es tu Mano y a un costado tienes tu Energía disponible.",
+            "El número en la esquina de cada carta indica cuánta Energía cuesta bajarla al tablero."
+          ]
+        },
+        {
+          "step_id": "l1_invocar",
+          "trigger": "on_dialog_closed",
+          "after_step": "l1_mano",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "highlight": ["deploy_zone"],
+          "lines": [
+            "Partamos bajando una tropa. Selecciona a Naty o a Dante y colócalo en tu zona de despliegue."
+          ]
+        },
+        {
+          "step_id": "l1_mover",
+          "trigger": "on_unit_summoned",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "fallback_turn": { "turn": 2, "side": "player" },
+          "lines": [
+            "¡Eso! Las unidades no atacan el mismo turno que entran, pero sí pueden avanzar según su Velocidad.",
+            "Selecciona tu unidad en el tablero y muévela hacia adelante."
+          ]
+        },
+        {
+          "step_id": "l1_atacar_y_rango",
+          "trigger": "on_unit_moved",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "fallback_turn": { "turn": 2, "side": "player" },
+          "lines": [
+            "Cuando tengas un enemigo a tiro, selecciónalo para Atacar.",
+            "Dato clave: baja a Sofi cuando puedas. Tiene Rango 2, así que puede pegar a distancia sin exponerse al frente."
+          ]
+        },
+        {
+          "step_id": "l1_curar",
+          "trigger": "on_ally_damaged",
+          "card_id": 14,
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "fallback_turn": { "turn": 3, "side": "player", "require_injured_card_id": 14, "force_turn": 3, "force_if_untriggered": true },
+          "lines": [
+            "¡Ouch! Le pegaron duro a Sofi.",
+            "Usa el Truco Derma-patch sobre ella: le restaura 12 PV y, como comparte la etiqueta Derma-patch, le da +2 de Ataque este turno."
+          ]
+        },
+        {
+          "step_id": "l1_base",
+          "trigger": "on_spell_played",
+          "card_id": 41,
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "fallback_turn": { "turn": 4, "side": "player" },
+          "lines": [
+            "¡Quedó como nueva! Ahora despeja el carril y golpea directamente la Base rival hasta dejarla en 0 PV."
+          ]
+        },
+        {
+          "step_id": "l1_win",
+          "trigger": "on_match_end",
+          "result": "win",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "Impecable. Ya dominas movimiento, rango, curación y ataque directo."
+          ]
+        },
+        {
+          "step_id": "l1_loss",
+          "trigger": "on_match_end",
+          "result": "loss",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "¡Casi! Recuerda desplegar a Naty en Turno 1, mantener a Sofi atrás con Rango 2 y curarla con Derma-patch. ¡Reinténtalo!"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson_2",
+      "index": 1,
+      "title": "2. Trabajo en Equipo: Tags, Entornos y Activas",
+      "desc": "Domina las sinergias por etiquetas, el poder de los Entornos (y Rin), además de las habilidades [Activa] en el tablero.",
+      "base_hp": 20,
+      "ai_type": "IA Tutorial",
+      "player_deck": [22, 22, 12, 12, 7, 7, 13, 13, 52, 52, 55, 55, 33, 33, 44, 44],
+      "ai_deck": [14, 14, 16, 16, 17, 17, 29, 29, 41, 41, 53, 53, 1, 1, 2, 2],
+      "opening_hand": [52, 22, 12, 7],
+      "reward": {
+        "coins": 40,
+        "tickets": 0,
+        "essence": 0,
+        "cards": []
+      },
+      "dialogues": [
+        {
+          "step_id": "l2_tags",
+          "trigger": "on_match_start",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "Acá nadie gana solo. Cada carta tiene etiquetas —como Fuerzas Especiales Valenzuela o Derma-patch— que activan sinergias."
+          ]
+        },
+        {
+          "step_id": "l2_entorno",
+          "trigger": "on_dialog_closed",
+          "after_step": "l2_tags",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "highlight": ["hand"],
+          "lines": [
+            "Baja un Entorno como Zona de Juegos o Sala STEAM para darle mejoras pasivas a todo su grupo."
+          ]
+        },
+        {
+          "step_id": "l2_rin",
+          "trigger": "on_building_played",
+          "card_ids": [52, 55],
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "fallback_turn": { "turn": 2, "side": "player" },
+          "lines": [
+            "Ahora mira a Rin en tu mano: su pasiva le permite copiar los bonos de cualquier Entorno activo, sin importar la etiqueta. ¡Pruébala!"
+          ]
+        },
+        {
+          "step_id": "l2_activa",
+          "trigger": "on_turn_start",
+          "turn": 3,
+          "side": "player",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "highlight": ["active_skill_btn"],
+          "lines": [
+            "Otra mecánica clave: cartas como Stefano tienen Habilidades Activas en el tablero. Selecciónalo en mesa para activar su efecto antes de atacar."
+          ]
+        },
+        {
+          "step_id": "l2_win",
+          "trigger": "on_match_end",
+          "result": "win",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "Tremendo manejo de mesa. Ahora vamos por las jugadas pesadas."
+          ]
+        },
+        {
+          "step_id": "l2_loss",
+          "trigger": "on_match_end",
+          "result": "loss",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "Buen intento. Instala tu Entorno primero, potencia a Rin y recuerda usar la habilidad [Activa] de Stefano. ¡Vamos otra vez!"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson_3",
+      "index": 2,
+      "title": "3. Subiendo el Nivel: Evolución y Fusión",
+      "desc": "Aprende a Evolucionar a Dante y a combinar unidades en el tablero para invocar Fusiones Duales.",
+      "base_hp": 20,
+      "ai_type": "IA Tutorial",
+      "player_deck": [7, 7, 7, 88, 88, 8, 8, 8, 9, 9, 9, 69, 69, 44, 44],
+      "ai_deck": [2, 2, 3, 3, 5, 5, 17, 17, 25, 25, 26, 26, 28, 28, 30, 30],
+      "opening_hand": [7, 88, 8, 9, 69],
+      "reward": {
+        "coins": 50,
+        "tickets": 0,
+        "essence": 0,
+        "cards": []
+      },
+      "dialogues": [
+        {
+          "step_id": "l3_evo",
+          "trigger": "on_match_start",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "highlight": ["hand"],
+          "lines": [
+            "Con tus mismos Dante, Naty y Ami del mazo inicial puedes invocar cartas mucho más fuertes.",
+            "Para bajar una Evolución como Dante (Olimpiadas), primero debes tener su versión base (Dante) en el tablero."
+          ]
+        },
+        {
+          "step_id": "l3_fusion",
+          "trigger": "on_evolution",
+          "card_id": 88,
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "fallback_turn": { "turn": 2, "side": "player" },
+          "lines": [
+            "Para las Fusiones como Naty & Ami (Danza), necesitas controlar a ambos personajes en mesa al mismo tiempo.",
+            "¡Júntalas en el tablero e invoca la Fusión encima!"
+          ]
+        },
+        {
+          "step_id": "l3_win",
+          "trigger": "on_match_end",
+          "result": "win",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "Listo, ya dominas todas las mecánicas del combate. Pasemos a ver cómo reforzar tu colección."
+          ]
+        },
+        {
+          "step_id": "l3_loss",
+          "trigger": "on_match_end",
+          "result": "loss",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "¡No te rindas! Baja primero a Dante base para evolucionarlo a Dante (Olimpiadas), o junta a Naty y Ami para fusionarlas."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lesson_4",
+      "index": 3,
+      "title": "4. Prueba de Diagnóstico",
+      "desc": "Enfréntate al Anuario de 4° Medio con tu mazo starter completo de 40 cartas para graduarte del tutorial.",
+      "base_hp": 25,
+      "ai_type": "IA Fácil",
+      "player_deck": "starter",
+      "ai_deck": "src/data/premade_decks/arcade/anuario_deck.json",
+      "reward": {
+        "coins": 150,
+        "tickets": 1,
+        "essence": 0,
+        "cards": [58, 58, 58, 58]
+      },
+      "dialogues": [
+        {
+          "step_id": "l4_start",
+          "trigger": "on_match_start",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "Última parada antes del Primer Recreo: un duelo completo de 40 cartas contra el Anuario de 4° Medio.",
+            "Aplica todo lo que vimos: curva de energía, trucos, rango y posicionamiento."
+          ]
+        },
+        {
+          "step_id": "l4_win",
+          "trigger": "on_match_end",
+          "result": "win",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "¡Aprobado con distinción!",
+            "Te dejo 4 copias de Dante (Economista) —que abarata en 1 el primer Truco que juegues cada turno—, 150 monedas y 1 Ticket. ¡Nos vemos en el Modo Torre!"
+          ]
+        },
+        {
+          "step_id": "l4_loss",
+          "trigger": "on_match_end",
+          "result": "loss",
+          "speaker": "Dante",
+          "speaker_card_id": 7,
+          "lines": [
+            "El Anuario pega duro si descuidas la defensa. Aprovecha tus Trucos y controla el centro del tablero. ¡Inténtalo de nuevo!"
+          ]
+        }
+      ]
+    }
+  ],
+  "interlude": {
+    "shop_intro": {
+      "step_id": "interlude_shop_intro",
+      "trigger": "on_screen_enter",
+      "screen": "main_menu",
+      "speaker": "Dante",
+      "speaker_card_id": 7,
+      "highlight": ["shop_btn"],
+      "lines": [
+        "Antes de tu prueba final, pasemos por la Tienda.",
+        "Te regalo 1 Sobre Clásico (con el pool original de las primeras 59 cartas del juego) para que veas cómo sacar refuerzos."
+      ]
+    },
+    "essence_intro": {
+      "step_id": "interlude_essence_intro",
+      "trigger": "on_pack_opened",
+      "speaker": "Dante",
+      "speaker_card_id": 7,
+      "highlight": ["collection_btn"],
+      "essence_gift": 400,
+      "lines": [
+        "¿Te salió alguna repetida o buscas una carta exacta para tu estrategia?",
+        "En tu Colección puedes desencantar copias sobrantes (más de 4) para ganar Esencia, y usar esa Esencia para fabricar cualquier carta.",
+        "Te acabo de pasar Esencia de regalo. Busca a Margarita (Vintage) (Especial, 5E — da +1 Ataque a Artista y Tralaleros) y fabrica sus 4 copias."
+      ]
+    },
+    "deckbuilder_intro": {
+      "step_id": "interlude_deckbuilder_intro",
+      "trigger": "on_screen_enter",
+      "screen": "deckbuilder",
+      "speaker": "Dante",
+      "speaker_card_id": 7,
+      "lines": [
+        "Recuerda las dos reglas de oro para armar mazos: 40 cartas exactas y máximo 4 copias de cada carta.",
+        "Si quieres, mete tus nuevas Margarita (Vintage) en tu mazo inicial, o juega con tu starter tal como está. ¡Vamos al duelo final!"
+      ]
+    }
+  }
+}

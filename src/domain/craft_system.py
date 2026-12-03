@@ -3,6 +3,98 @@ import os
 from src.infrastructure.path_manager import PathManager
 
 class CraftSystem:
+    COSTOS_FABRICACION = {
+        "Común": 40,
+        "Especial": 100,
+        "Épica": 400,
+        "Excelencia": 1600,
+    }
+    RAREZAS_NO_FABRICABLES = {"Ficha", "Evento"}
+
+    @classmethod
+    def obtener_costo_fabricacion(cls, rareza: str):
+        if rareza in cls.RAREZAS_NO_FABRICABLES:
+            return None
+        return cls.COSTOS_FABRICACION.get(rareza, 40)
+
+    @classmethod
+    def fabricar_carta(cls, card_id, cantidad=1, ruta_perfil=None):
+        ruta_perfil = ruta_perfil or PathManager.get_user_profile_path()
+        from src.infrastructure.loaders.card_loader import CardLoader
+
+        if not os.path.exists(ruta_perfil):
+            return {"exito": False, "mensaje": "Perfil no encontrado"}
+
+        try:
+            cid_int = int(card_id)
+            cantidad = int(cantidad)
+            if cantidad <= 0:
+                return {"exito": False, "mensaje": "Cantidad inválida"}
+
+            carta_obj = CardLoader.get_card_stats_by_id(cid_int)
+            if not carta_obj:
+                return {"exito": False, "mensaje": f"Carta #{cid_int} no encontrada"}
+
+            rareza = getattr(carta_obj, "rarity", "Común")
+            tipo = getattr(carta_obj, "card_type", "unit")
+            if rareza in cls.RAREZAS_NO_FABRICABLES or tipo == "Ficha":
+                return {
+                    "exito": False,
+                    "mensaje": f"No se pueden fabricar cartas de tipo/rareza '{rareza}'.",
+                }
+
+            costo_unitario = cls.obtener_costo_fabricacion(rareza)
+            costo_total = costo_unitario * cantidad
+
+            with open(ruta_perfil, "r", encoding="utf-8") as f:
+                perfil = json.load(f)
+
+            perfil.setdefault("craft_essence", 0)
+            inventario = dict(perfil.get("inventory", {}))
+            cid_str = str(cid_int)
+            cantidad_actual = int(inventario.get(cid_str, 0))
+
+            if cantidad_actual >= 4:
+                return {
+                    "exito": False,
+                    "mensaje": "¡Ya tienes el límite máximo de 4 copias de esta carta!",
+                }
+
+            if cantidad_actual + cantidad > 4:
+                restantes = 4 - cantidad_actual
+                return {
+                    "exito": False,
+                    "mensaje": f"Solo puedes fabricar {restantes} copia(s) más (máx. 4).",
+                }
+
+            if int(perfil.get("craft_essence", 0)) < costo_total:
+                return {
+                    "exito": False,
+                    "mensaje": f"Esencia insuficiente (necesitas {costo_total} ✨).",
+                }
+
+            perfil["craft_essence"] = int(perfil.get("craft_essence", 0)) - costo_total
+            currencies = perfil.setdefault("currencies", {})
+            currencies["essence"] = perfil["craft_essence"]
+            inventario[cid_str] = cantidad_actual + cantidad
+            perfil["inventory"] = inventario
+
+            with open(ruta_perfil, "w", encoding="utf-8") as f:
+                json.dump(perfil, f, indent=2, ensure_ascii=False)
+
+            return {
+                "exito": True,
+                "card_id": cid_int,
+                "nombre": carta_obj.name,
+                "costo_total": costo_total,
+                "nueva_cantidad": inventario[cid_str],
+                "nueva_esencia": perfil["craft_essence"],
+                "mensaje": f"¡Fabricaste x{cantidad} {carta_obj.name} (-{costo_total} ✨)!",
+            }
+        except Exception as e:
+            print(f"[!] ERROR EN CRAFTSYSTEM (fabricar): {e}")
+            return {"exito": False, "mensaje": f"Error al fabricar: {e}"}
+
     @staticmethod
     def reciclar_excesos(ruta_perfil=None):
         ruta_perfil = ruta_perfil or PathManager.get_user_profile_path()

@@ -10,7 +10,7 @@ from src.infrastructure.loaders.card_loader import CardLoader
 from src.domain.audio_manager import AudioManager
 
 class GameState:
-    def __init__(self, players: List[Player], deck1, deck2, seed=None):
+    def __init__(self, players: List[Player], deck1, deck2, seed=None, base_hp=80, opening_hand_p1=None, first_player_id=None):
         import random
         if seed is not None:
             random.seed(seed)
@@ -25,13 +25,14 @@ class GameState:
         self.active_environment = None
         self.pending_ability = None
         self.excelenciaactive = 0
+        self.base_max_hp = int(base_hp) if base_hp is not None else 80
 
         # --- Inicialización de la Partida ---
         for p in self.players:
-            # Verificar vida inicial en 80 HP
-            p.health = 80
-            p.max_energy = getattr(p, 'max_energy', 1)
-            p.current_energy = getattr(p, 'current_energy', 1)
+            # Verificar vida inicial (80 HP por defecto o personalizada)
+            p.health = self.base_max_hp
+            p.max_energy = 0
+            p.current_energy = 0
             
             # Cargar mazos
             if p == self.players[0]:
@@ -39,17 +40,32 @@ class GameState:
             elif p == self.players[1]:
                 p.deck = CardLoader.load_deck(deck2)
             
-            # Mezclar mazo
-            p.shuffle_deck()
-            
-            # Robar 4 cartas (Mano Inicial)
             p.hand = [] # Limpiar por si acaso
-            for _ in range(4):
-                if p.deck and len(p.hand) < 10:
+            if p == self.players[0] and opening_hand_p1:
+                # Extraer instancias específicas del mazo antes de mezclar el resto
+                for target_cid in opening_hand_p1:
+                    idx_match = next(
+                        (i for i, c in enumerate(p.deck) if int(getattr(c, 'id', -1)) == int(target_cid)),
+                        None,
+                    )
+                    if idx_match is not None and len(p.hand) < 10:
+                        p.hand.append(p.deck.pop(idx_match))
+                p.shuffle_deck()
+                while len(p.hand) < 4 and p.deck:
                     p.hand.append(p.deck.pop(0))
+            else:
+                # Mezclar mazo
+                p.shuffle_deck()
+                
+                # Robar 4 cartas (Mano Inicial)
+                for _ in range(4):
+                    if p.deck and len(p.hand) < 10:
+                        p.hand.append(p.deck.pop(0))
 
-        # --- Sorteo de turno inicial (Coin Flip) ---
-        if seed is not None:
+        # --- Sorteo de turno inicial (Coin Flip o Determinista en Tutorial) ---
+        if first_player_id is not None:
+            self.coin_flip_winner = int(first_player_id)
+        elif seed is not None:
             rng = random.Random(seed)
             self.coin_flip_winner = rng.choice([0, 1])
         else:
@@ -59,6 +75,9 @@ class GameState:
         self.current_player_id = self.coin_flip_winner
         winner_name = self.players[self.coin_flip_winner].name
         print(f">> [COIN FLIP] ¡{winner_name} ganó el sorteo y empieza el turno 1!")
+
+        # Dar 1 de energía inicial al jugador que abre el turno 1
+        self.players[self.current_player_id].refresh_energy()
 
         # Iniciar el turno 1 oficialmente
         self._start_turn()
@@ -596,8 +615,8 @@ class GameState:
                 print(f">> [!] Objetivo fuera de rango. Distancia: {dist}, Rango: {eff_range}")
                 return False
 
-            # ID 173 (e histórica 31): Isidora (Inmune si tiene aliados adyacentes)
-            if int(target.id) in (173):
+            # ID 173: Isidora (Inmune si tiene aliados adyacentes)
+            if int(target.id) in (173,):
                 if any(
                     self.board.get_unit_at(nx, ny) and self.board.get_unit_at(nx, ny).owner_id == target.owner_id
                     for nx, ny in self.board.get_neighbors(tx, ty)

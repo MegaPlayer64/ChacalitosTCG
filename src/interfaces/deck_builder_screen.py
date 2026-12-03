@@ -3,9 +3,11 @@ import json
 import os
 from collections import Counter
 
+from kivy.clock import Clock
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
 from kivy.uix.screenmanager import Screen
@@ -17,6 +19,7 @@ from src.domain.card_styles import apply_card_background, apply_card_theme, get_
 from src.infrastructure.loaders.card_loader import CardLoader
 from src.infrastructure.path_manager import PathManager
 from src.interfaces.widgets.card_art_widget import CardArtWidget
+from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
 
 
 # =========================================================
@@ -304,7 +307,20 @@ class PantallaDeckBuilder(Screen):
         layout_botones.add_widget(btn_volver)
         layout_global.add_widget(layout_botones)
 
-        self.add_widget(layout_global)
+        root_float = FloatLayout()
+        root_float.add_widget(layout_global)
+        self.tutorial_overlay = DialogueOverlay(
+            position="top",
+            top_hint=0.96,
+            highlight_resolver=self._resolver_highlight_tutorial,
+        )
+        root_float.add_widget(self.tutorial_overlay)
+        self.add_widget(root_float)
+
+    def _resolver_highlight_tutorial(self, key: str):
+        if key == "deckbuilder_btn":
+            return self.lbl_contador_mazo
+        return None
 
     # =========================================================================
     # CARGA Y CACHÉ DE CATÁLOGO E INVENTARIO
@@ -314,6 +330,22 @@ class PantallaDeckBuilder(Screen):
         self.btn_limpiar.text = "🗑️ Vaciar Mazo"
         self._cargar_tematicas_desde_csv()
         self.cargar_datos_del_perfil()
+        self.tutorial_overlay.clear_all()
+        Clock.schedule_once(self._verificar_tutorial_deckbuilder, 0.2)
+
+    def _verificar_tutorial_deckbuilder(self, _dt):
+        from src.domain.tutorial_manager import TutorialManager
+        stage = TutorialManager.get_interlude_stage()
+        completed = set(TutorialManager.get_completed_steps())
+        if "lesson_3" in completed and "interlude_deckbuilder" not in completed and stage in ("collection", "deckbuilder"):
+            interlude = TutorialManager.get_interlude_config()
+            node = interlude.get("deckbuilder_intro")
+            if node:
+                TutorialManager.mark_step_completed("interlude_collection")
+                self.tutorial_overlay.enqueue_step(
+                    node,
+                    on_step_closed=lambda _sid, _n: TutorialManager.mark_step_completed("interlude_deckbuilder"),
+                )
 
     def _cargar_tematicas_desde_csv(self):
         self._mapa_tematicas_csv.clear()

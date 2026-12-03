@@ -9,19 +9,19 @@ is_android = 'ANDROID_ARGUMENT' in os.environ or 'ANDROID_ENTRYPOINT' in os.envi
 is_linux = sys.platform.startswith('linux') and not is_android
 
 if is_linux:
-    # Fuerza el renderizado por CPU para garantizar estabilidad al 100%
-    os.environ['LIBGL_ALWAYS_SOFTWARE'] = '1'
-    os.environ['vblank_mode'] = '0'
+    # Eliminamos el renderizado forzado por software y el bypass de compositor
+    os.environ.pop('LIBGL_ALWAYS_SOFTWARE', None)
+    os.environ.pop('SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR', None)
     os.environ['KIVY_GL_BACKEND'] = 'sdl2'
-    os.environ['SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR'] = '1'
 
     from kivy.config import Config
     Config.set('graphics', 'multisamples', '0')
     Config.set('graphics', 'width', '960')
     Config.set('graphics', 'height', '540')
     Config.set('graphics', 'fullscreen', '0')
-    Config.set('graphics', 'resizable', '0')
+    Config.set('graphics', 'resizable', '1')
     Config.write()
+
 
 # ==============================================================================
 # 2. CONFIGURACIÓN DEL PATH DE IMPORTACIONES
@@ -36,7 +36,6 @@ from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.uix.screenmanager import ScreenManager
 
-Window.size = (960, 540)
 Window.clearcolor = (0, 0, 0, 1)
 
 from src.infrastructure.path_manager import PathManager
@@ -90,6 +89,7 @@ class ChacalitosTCG(App):
         from src.interfaces.shop_screen import PantallaTienda
         from src.interfaces.options_screen import PantallaOpciones
         from src.interfaces.arcade_screen import PantallaArcade
+        from src.interfaces.tutorial_screen import PantallaTutorial
         from src.interfaces.pantalla_misiones import PantallaMisiones
         from src.interfaces.battle_pass_view import BattlePassView
         from src.interfaces.login_screen import LoginScreen
@@ -132,6 +132,9 @@ class ChacalitosTCG(App):
 
         print("12. Cargando PantallaArcade...")
         sm.add_widget(PantallaArcade(name='arcade_screen'))
+
+        print("12b. Cargando PantallaTutorial...")
+        sm.add_widget(PantallaTutorial(name='tutorial_screen'))
 
         print("13. Cargando PantallaMisiones...")
         sm.add_widget(PantallaMisiones(name='missions_screen'))

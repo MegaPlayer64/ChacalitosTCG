@@ -247,7 +247,9 @@ class PathManager:
                     "current_cycle": 1,
                     "claimed_days": [],
                     "last_claim_date": ""
-                }
+                },
+                "tutorial_completed_steps": [],
+                "tutorial_claimed_rewards": []
             }
             try:
                 os.makedirs(os.path.dirname(target_path), exist_ok=True)
@@ -264,7 +266,13 @@ class PathManager:
                 data = json.load(f)
 
             updated = False
-            for key, default_val in [("auth_token", None), ("user_id", None), ("last_synced", 0)]:
+            for key, default_val in [
+                ("auth_token", None),
+                ("user_id", None),
+                ("last_synced", 0),
+                ("tutorial_completed_steps", []),
+                ("tutorial_claimed_rewards", []),
+            ]:
                 if key not in data:
                     data[key] = default_val
                     updated = True
