@@ -19,9 +19,9 @@
   },
   {
     "id": "m_damage_fev",
-    "description": "Inflige 50 de daño con Fuerzas Especiales Valenzuela",
+    "description": "Inflige 50 de daño con Jackpots",
     "type": "deal_damage",
-    "target_tag": "fuerzas especiales valenzuela",
+    "target_tag": "Jackpots",
     "required_amount": 50,
     "reward_coins": 60,
     "reward_essence": 15
@@ -118,9 +118,9 @@
   },
   {
     "id": "m_heal_fev",
-    "description": "Restaura 25 puntos de vida a Fuerzas Especiales Valenzuela",
+    "description": "Restaura 25 puntos de vida a Jackpots",
     "type": "heal_hp",
-    "target_tag": "fuerzas especiales valenzuela",
+    "target_tag": "Jackpots",
     "required_amount": 25,
     "reward_coins": 55,
     "reward_essence": 10
@@ -163,9 +163,9 @@
   },
   {
     "id": "m_kill_with_fev",
-    "description": "Elimina 3 unidades enemigas usando Fuerzas Especiales Valenzuela",
+    "description": "Elimina 3 unidades enemigas usando Jackpots",
     "type": "kill_unit_with_tag",
-    "target_tag": "fuerzas especiales valenzuela",
+    "target_tag": "Jackpots",
     "required_amount": 3,
     "reward_coins": 60,
     "reward_essence": 15

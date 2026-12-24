@@ -123,14 +123,14 @@ def run_tests():
     print("\n--- Test Carta 151 (Vanilla) vs Carta 171 (Jazz-guitar) ---")
     c151 = CardLoader.get_card_stats_by_id(151)
     assert c151.cost == 4, f"Sabch 151 coste esperado 4, obtenido {c151.cost}"
-    assert c151.health == 14, f"Sabch 151 vida esperada 14, obtenida {c151.health}"
+    assert c151.health == 17, f"Sabch 151 vida esperada 17, obtenida {c151.health}"
     assert c151.attack == 9, f"Sabch 151 ataque esperado 9, obtenido {c151.attack}"
     assert c151.range_atk == 3, f"Sabch 151 rango esperado 3, obtenido {c151.range_atk}"
     assert not hasattr(c151, 'sabch_mode'), "Sabch 151 no debe tener modalidad activa"
 
     c171 = CardLoader.get_card_stats_by_id(171)
     assert c171.cost == 5, f"Sabch 171 coste esperado 5, obtenido {c171.cost}"
-    assert c171.health == 20, f"Sabch 171 vida esperada 20, obtenida {c171.health}"
+    assert c171.health == 24, f"Sabch 171 vida esperada 24, obtenida {c171.health}"
     assert c171.sabch_mode == 'soporte', "Sabch 171 debe iniciar en modalidad soporte"
     c171.owner_id = 0
     c171.pos_x, c171.pos_y = 2, 2
@@ -150,7 +150,7 @@ def run_tests():
     gs.apply_action(act_171)
     assert c171.sabch_mode == 'ataque', "Sabch 171 debe pasar a modo ataque"
     assert c171.range_atk == 3, f"Sabch 171 en ataque debe tener rango 3, obtenido {c171.range_atk}"
-    assert c171.attack == 12, f"Sabch 171 en ataque debe tener ataque 12, obtenido {c171.attack}"
+    assert c171.attack == 14, f"Sabch 171 en ataque debe tener ataque 14 (10+4), obtenido {c171.attack}"
     eff_pedro_post = gs.get_effective_stats(c150)
     assert eff_pedro_post['attack'] == 15, "Pedro pierde aura cuando Sabch 171 pasa a Ataque"
     print("  [OK] Separación Sabch (151 vanilla) y Sabch Jazz-guitar (171) verificada.")
@@ -178,7 +178,7 @@ def run_tests():
 
     clone.take_damage(2, gs, source="attack", attacker=enemy_near)
     assert gs.board.get_unit_at(5, 4) is None, "El clon debió eliminarse tras explotar"
-    assert enemy_near.health == 14, f"El atacante debió recibir 4 de daño de la explosión (18-4=14). Vida: {enemy_near.health}"
+    assert enemy_near.health == 13, f"El atacante debió recibir 5 de daño de la explosión (18-5=13). Vida: {enemy_near.health}"
     print("  [OK] Ami Pesadillas (152) clonación y explosión verificadas.")
 
     # ==============================================================
@@ -219,7 +219,7 @@ def run_tests():
     print("\n--- Test Carta 154: Helen (Soviética) ---")
     c154 = CardLoader.get_card_stats_by_id(154)
     c154.owner_id = 0
-    gorro = CardLoader.get_card_stats_by_id(47)
+    gorro = CardLoader.get_card_stats_by_id(82)
     p0.deck.insert(3, gorro)
     hand_len_before = len(p0.hand)
     AbilityManager.trigger_on_enter(c154, gs)
@@ -266,7 +266,7 @@ def run_tests():
     c14.attack = 7
     AbilityManager._spell_156_effect(c156, (1, 1), gs)
     eff_c14 = gs.get_effective_stats(c14)
-    assert eff_c14['attack'] == 8, "C14 debió ganar +1 de Ataque"
+    assert eff_c14['attack'] == 9, f"C14 debió ganar +2 de Ataque (7+2=9), obtenido {eff_c14['attack']}"
 
     # Aplicar sobre PlaceHolder: Tammy (23)
     c23 = CardLoader.get_card_stats_by_id(23)
@@ -277,7 +277,7 @@ def run_tests():
     gs.board.set_unit_at(0, 1, c23)
     AbilityManager._spell_156_effect(c156, (0, 1), gs)
     eff_c23 = gs.get_effective_stats(c23)
-    assert eff_c23['attack'] == 15, "PlaceHolder debió ganar +1 Ataque"
+    assert eff_c23['attack'] == 16, f"PlaceHolder debió ganar +2 Ataque (14+2=16), obtenido {eff_c23['attack']}"
     assert eff_c23['speed'] == 2, "PlaceHolder debió ganar además +1 Velocidad"
     print("  [OK] Pintacaritas (156) bonificaciones verificadas.")
 
@@ -289,7 +289,7 @@ def run_tests():
     c157.owner_id = 0
     c157.pos_x, c157.pos_y = 0, 0
     gs.board.set_unit_at(0, 0, c157)
-    # Probamos con Jose (1) (Futboleros) y Nico (25) (Mish-A, Deportistas)
+    # Probamos con Jose (1) (Futboleros) y Nico (25) (Mish-OG, Deportistas)
     c1 = CardLoader.get_card_stats_by_id(1)
     c1.owner_id = 0
     c1.pos_x, c1.pos_y = 0, 2
@@ -303,7 +303,7 @@ def run_tests():
     gs.board.set_unit_at(1, 4, c25)
 
     AbilityManager.trigger_on_enter(c157, gs)
-    assert c25.attack == 16, f"Mish-A/Deportistas debió ganar +2 Ataque permanente. Ataque: {c25.attack}"
+    assert c25.attack == 15, f"Mish-OG/Deportistas debió ganar +1 Ataque permanente (14+1=15). Ataque: {c25.attack}"
     eff_c1 = gs.get_effective_stats(c1)
     assert eff_c1['speed'] == 3, f"Futboleros debió ganar +1 Velocidad este turno (2+1=3). Vel: {eff_c1['speed']}"
     print("  [OK] Dante Destacado Académico (157) bonificaciones verificadas.")
@@ -322,7 +322,7 @@ def run_tests():
     c14.has_moved = False
     eff_c14_jazz = gs.get_effective_stats(c14)
     assert eff_c14_jazz['range_atk'] == c14.range_atk + 1, "Aliado sin mover debió ganar +1 Rango"
-    assert eff_c14_jazz['attack'] == c14.attack + 2, "Aliado sin mover debió ganar +2 Ataque"
+    assert eff_c14_jazz['attack'] == c14.attack + 1, f"Aliado sin mover debió ganar +1 Ataque ({c14.attack}+1), obtenido {eff_c14_jazz['attack']}"
 
     # Si se mueve, pierde el bono
     c14.has_moved = True
@@ -409,7 +409,7 @@ def run_tests():
     act_diego_atk = Action(ActionType.ATTACK, 0, {'from': (3, 2), 'target': (3, 3)})
     assert gs.validate_action(act_diego_atk)
     gs.apply_action(act_diego_atk)
-    assert getattr(enemy_w, 'wet_turns', 0) == 2, "El enemigo debió quedar con 2 turnos de Mojado"
+    assert getattr(enemy_w, 'wet_turns', 0) == 1, "El enemigo debió quedar con 1 turno de Mojado"
 
     # Atacar a enemigo mojado: recibe +1 de daño
     enemy_hp_before = enemy_w.health
@@ -421,7 +421,7 @@ def run_tests():
     # Hechizo Cooler Mojado (163)
     c163 = CardLoader.get_card_stats_by_id(163)
     AbilityManager._spell_163_effect(c163, (3, 3), gs)
-    assert getattr(enemy_w, 'wet_turns', 0) == 3, "Cooler Mojado debió renovar a 3 turnos de Mojado"
+    assert getattr(enemy_w, 'wet_turns', 0) == 2, "Cooler Mojado debió renovar a 2 turnos de Mojado"
     print("  [OK] Diego S. (162) y Cooler Mojado (163) estado Mojado verificado.")
 
     # ==============================================================
@@ -536,7 +536,7 @@ def run_tests():
     gs.board.set_unit_at(4, 3, c170)
 
     # Jose (1) es Cabezal de Tren.
-    # En mesa tenemos a Sabch (171) que es Fuerzas Especiales Valenzuela.
+    # En mesa tenemos a Sabch (171) que es Jackpots.
     eff_jose_coro = gs.get_effective_stats(c1)
     assert eff_jose_coro['speed'] >= c1.speed + 1, "Jose (CT) debió recibir +1 Velocidad por Capzy"
     assert eff_jose_coro['attack'] >= c1.attack + 1, "Jose (CT) debió recibir +1 Ataque por presencia de FEV"

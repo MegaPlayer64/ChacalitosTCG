@@ -875,7 +875,12 @@ class PantallaJuego(Screen):
         )
 
         pending = getattr(self.game_state, 'pending_ability', None)
-        lbl_estado = "\n[color=ff3333][b]¡SELECCIONA OBJETIVO![/b][/color]" if pending else ""
+        if pending and pending.get('ability') == 'zona_foco_select':
+            lbl_estado = "\n[color=ffd54f][b]¡ELIGE CASILLA ZONA FOCO (≤2)![/b][/color]"
+        elif pending and pending.get('ability') == 'dante_isabella_mode':
+            lbl_estado = "\n[color=80d8ff][b]¡ELIGE MODALIDAD![/b][/color]"
+        else:
+            lbl_estado = "\n[color=ff3333][b]¡SELECCIONA OBJETIVO![/b][/color]" if pending else ""
 
         self.lbl_j1.text = (
             f"J1: {p1.health} HP\nEnergía: {getattr(p1, 'current_energy', 1)}/{getattr(p1, 'max_energy', 1)}"
@@ -897,9 +902,19 @@ class PantallaJuego(Screen):
         else:
             self.lbl_entorno.text = "[color=888888][b]Entorno Activo:[/b] Ninguno[/color]"
 
+        focus_map = {}
+        for z in getattr(self.game_state, 'focus_zones', []) or []:
+            pos = z.get('pos')
+            if isinstance(pos, tuple):
+                focus_map[pos] = max(focus_map.get(pos, 0), int(z.get('turns_remaining', 1)))
+
         for (cx, cy), btn in self.celdas_graficas.items():
-            btn.text = "."
-            btn.background_color = (0.15, 0.15, 0.15, 1)
+            if (cx, cy) in focus_map:
+                btn.text = f"[color=ffd54f]★ FOCO ({focus_map[(cx, cy)]}t)[/color]"
+                btn.background_color = (0.38, 0.30, 0.08, 1)
+            else:
+                btn.text = "."
+                btn.background_color = (0.15, 0.15, 0.15, 1)
 
         # --- Redibujar Tropas (Con estadísticas efectivas y visualización de Buffs) ---
         for (cx, cy), unit in self.game_state.board.grid.items():
@@ -939,11 +954,28 @@ class PantallaJuego(Screen):
                 lbl_inmovil = ""
                 boton.background_color = (0.2, 0.5, 0.8, 1) if unit.owner_id == 0 else (0.8, 0.3, 0.3, 1)
 
+            mode_badge = ""
+            uid_int = int(getattr(unit, 'id', -1))
+            if uid_int == 180:
+                d_mode = getattr(unit, 'dual_mode', 'base')
+                mode_badge = " [color=80d8ff][VEL][/color]" if d_mode == 'velocidad' else (" [color=ffe082][RNG][/color]" if d_mode == 'rango' else " [BASE]")
+            elif uid_int == 171:
+                s_mode = getattr(unit, 'sabch_mode', 'soporte')
+                mode_badge = " [color=ffab91][ATQ][/color]" if s_mode == 'ataque' else " [color=a5d6a7][SOP][/color]"
+
+            focus_badge = f"\n[color=ffd54f]★ FOCO ({focus_map[(cx, cy)]}t)[/color]" if (cx, cy) in focus_map else ""
+
             boton.text = (
-                f"{unit.name}\n"
+                f"{unit.name}{mode_badge}\n"
                 f"{txt_atk} Dmg | {unit.health}/{unit.max_health} Hp\n"
-                f"{txt_spd} Vel | {txt_rng} Rng{lbl_inmovil}"
+                f"{txt_spd} Vel | {txt_rng} Rng{lbl_inmovil}{focus_badge}"
             )
+
+        if pending and pending.get('ability') == 'zona_foco_select':
+            sx, sy = pending.get('source_coords', (-99, -99))
+            for (cx, cy), btn in self.celdas_graficas.items():
+                if abs(cx - sx) + abs(cy - sy) <= 2:
+                    btn.background_color = (0.85, 0.68, 0.15, 0.95)
 
         if self.unidad_seleccionada_coords:
             ux, uy = self.unidad_seleccionada_coords
@@ -1373,7 +1405,7 @@ class PantallaJuego(Screen):
                     director.handle_event("on_building_played", game_state=self.game_state, card_id=cid, side=side_accion)
                 )
             else:
-                fusion_ids = {69, 86, 87, 89, 110, 111, 117, 120, 159, 172}
+                fusion_ids = {69, 86, 87, 89, 110, 111, 117, 159, 172, 176, 180}
                 to_pos = accion.payload.get("to")
                 colocada = self.game_state.board.get_unit_at(*to_pos) if isinstance(to_pos, tuple) else None
                 if cid in fusion_ids:
@@ -1449,6 +1481,60 @@ class PantallaJuego(Screen):
             AudioManager().play_sfx("error1")
 
         self._completar_ciclo_visual()
+
+        pending = getattr(self.game_state, 'pending_ability', None)
+        if pending and pending.get('ability') == 'dante_isabella_mode':
+            self._abrir_selector_modo_dante_isabella()
+
+    def _abrir_selector_modo_dante_isabella(self):
+        """Muestra un selector para elegir el modo inicial de Dante & Isabella (180)."""
+        modal = ModalView(size_hint=(0.62, 0.36), auto_dismiss=False)
+        box = BoxLayout(orientation='vertical', padding=16, spacing=10)
+        box.add_widget(
+            Label(
+                text="[b]Dante & Isabella (Duales)[/b]\nElige tu modalidad inicial:",
+                markup=True,
+                halign='center',
+                size_hint_y=0.35,
+            )
+        )
+        btn_vel = Button(
+            text="Modo Velocidad\n(-2 ATK → 7 | +1 VEL → 3 | RNG 1)",
+            background_color=(0.15, 0.55, 0.85, 1),
+        )
+        btn_rng = Button(
+            text="Modo Rango\n(ATK 9 | -1 VEL → 1 | +1 RNG → 2)",
+            background_color=(0.75, 0.50, 0.12, 1),
+        )
+        btn_cancel = Button(
+            text="Cancelar",
+            size_hint_y=0.25,
+            background_color=(0.5, 0.25, 0.25, 1),
+        )
+
+        def _elegir(modo):
+            modal.dismiss()
+            jugador = self.game_state.get_current_player()
+            accion = Action(player_id=jugador.id, type=ActionType.RESOLVE_ABILITY, payload={'mode': modo})
+            if self.aplicar_accion_y_notificar(accion):
+                AudioManager().play_sfx("heal")
+            self._completar_ciclo_visual()
+
+        def _cancelar(_inst):
+            modal.dismiss()
+            self.cancelar_accion()
+
+        btn_vel.bind(on_release=lambda _x: _elegir('velocidad'))
+        btn_rng.bind(on_release=lambda _x: _elegir('rango'))
+        btn_cancel.bind(on_release=_cancelar)
+
+        fila = BoxLayout(orientation='horizontal', spacing=10, size_hint_y=0.4)
+        fila.add_widget(btn_vel)
+        fila.add_widget(btn_rng)
+        box.add_widget(fila)
+        box.add_widget(btn_cancel)
+        modal.add_widget(box)
+        modal.open()
 
     def inspeccionar_celda_tablero(self, instance):
         """Abre inspección al mantener presionada una celda del tablero con tropa"""

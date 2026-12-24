@@ -24,6 +24,7 @@ class GameState:
         self.game_over = False
         self.active_environment = None
         self.pending_ability = None
+        self.focus_zones = []
         self.excelenciaactive = 0
         self.base_max_hp = int(base_hp) if base_hp is not None else 80
 
@@ -104,9 +105,9 @@ class GameState:
             env_id = int(self.active_environment.card.id)
             if env_id == 67:
                 for i in range(len(unit_tags)):
-                    if unit_tags[i] in ['mish-a', 'mish-b']:
+                    if unit_tags[i] in ['mish-og', 'mish-neo']:
                         unit_tags[i] = 'mish'
-                if 'mish-a' in unit_tags or 'mish-b' in unit_tags:
+                if 'mish-og' in unit_tags or 'mish-neo' in unit_tags:
                     unit_tags.append('mish')
             
         board_ally_tags = set()
@@ -128,6 +129,9 @@ class GameState:
                     for ability in static_abilities:
                         if ability['type'] == 'buff_all_attack':
                             effective_attack += ability['amount']
+                        elif ability['type'] == 'buff_other_allies_attack':
+                            if unit is not ally:
+                                effective_attack += ability['amount']
                         elif ability['type'] == 'buff_tag_attack':
                             tag = ability['tag']
                             if (isinstance(tag, str) and (tag in unit_tags or int(unit.id) == 22)) or \
@@ -209,16 +213,16 @@ class GameState:
                     effective_attack += 1
 
         # Pasivas Personales (ID 62, 69)
-        if int(unit.id) == 62: #Freddy
+        if int(unit.id) == 62: #Diego S.
             mish_count = 0
             for y in range(self.board.height):
                 for x in range(self.board.width):
                     u = self.board.get_unit_at(x, y)
                     if u and u is not unit and getattr(u, 'owner_id', None) == unit.owner_id:
                         tags = str(getattr(u, 'groups', '')).lower()
-                        if 'mish-a' in tags or 'mish' in tags or (env_id == 67 and 'mish-b' in tags):
+                        if 'mish-og' in tags or 'mish' in tags or (env_id == 67 and 'mish-neo' in tags):
                             mish_count += 1
-            effective_attack += mish_count
+            effective_attack += min(4, mish_count)
         
         if int(unit.id) == 69: #Ami&Naty Duales
             has_adj = False
@@ -230,8 +234,8 @@ class GameState:
                         has_adj = True
                         break
             if has_adj:
-                effective_attack += 2
-                effective_speed += 2
+                effective_attack += 1
+                effective_speed += 1
 
         if int(unit.id) == 70: #Dragon Menor Alianzas
             # No puede ser afectada por bonificaciones de velocidad
@@ -259,24 +263,23 @@ class GameState:
             if getattr(p_owner, 'extra_damage_turns', 0) > 0:
                 effective_attack += getattr(p_owner, 'extra_damage_amount', 1)
 
-        # Daniela Dermapatch (129): +3 de Ataque si Base rival tiene más PV que tu Base
-        if int(getattr(unit, 'id', -1)) == 129 and getattr(unit, 'owner_id', None) is not None:
-            friendly_hp = self.players[unit.owner_id].health
-            enemy_hp = self.players[1 - unit.owner_id].health
-            if enemy_hp > friendly_hp:
-                effective_attack += 3
-
-        # Helen (Jazz Star) (158): Aliados que renuncien/no hayan usado su fase de movimiento ganan +1 Rango y +2 Ataque
+        # Helen (Jazz Star) (158): Aliados que renuncien/no hayan usado su fase de movimiento ganan +1 Rango y +1 Ataque
         if getattr(unit, 'owner_id', None) is not None and not getattr(unit, 'has_moved', False):
             has_jazz_star = any(int(u.id) == 158 for u in self.board.get_all_units(unit.owner_id))
             if has_jazz_star:
                 effective_range += 1
-                effective_attack += 2
+                effective_attack += 1
 
-        # Alex (165): Gana +2 de Ataque mientras controles otro Deportistas
+        # Alex (165): Gana +2 de Ataque mientras controles otro Sucesores o Deportistas
         if int(unit.id) == 165 and getattr(unit, 'owner_id', None) is not None:
-            has_other_dep = any(('deportistas' in str(getattr(u, 'groups', '')).lower() or int(u.id) in (22, 106))
-                                for u in self.board.get_all_units(unit.owner_id) if u is not unit)
+            has_other_dep = any(
+                (
+                    'sucesores' in str(getattr(u, 'groups', '')).lower()
+                    or 'deportistas' in str(getattr(u, 'groups', '')).lower()
+                    or int(u.id) in (22, 106)
+                )
+                for u in self.board.get_all_units(unit.owner_id) if u is not unit
+            )
             if has_other_dep:
                 effective_attack += 2
 
@@ -359,16 +362,18 @@ class GameState:
                     110: (18, 26, "Margarita", "Helen"),
                     111: (5, 31, "Joel", "Bichots"),
                     117: (28, 30, "Cristóbal", "Josefa A"),
-                    120: (5, 4, "Joel", "Melsizis"),
                     159: (13, 14, "Emi", "Sofi"),
-                    172: (167, 5, "Yotnier", "Joel")
+                    172: (167, 5, "Yotnier", "Joel"),
+                    176: (20, 18, "Ariana", "Margarita"),
+                    180: (7, 179, "Dante", "Isabella")
                 }
                 evolution = {
                     88: (7, "Dante"),  # 88 evoluciona de 7 (Dante)
                     106: (22, "Rin"),
-                    107: (57, "Amira (Presidenta)"),
+                    107: (57, "Ami (Presidenta)"),
                     108: (11, "Ale"),
                     109: (68, "Dante (Yukata)"),
+                    120: (4, "Melsizis"),
                     131: (6, "Vicente"),
                     140: (59, "Crisby (Airsoft)"),
                     160: (27, "Dario"),
@@ -514,7 +519,7 @@ class GameState:
                 return False 
 
             # 7. ¿Es Margaret en turno impar?
-            if getattr(unit, "id") == "78" and self.turn_number % 2 != 0:
+            if int(getattr(unit, "id", -1)) == 78 and self.turn_number % 2 != 0:
                 print(f">> [!] {unit.name} no se puede mover. Es turno impar y es Margaret. (Esta comiendo o durmiendo)")
                 return False 
 
@@ -656,6 +661,11 @@ class GameState:
             if getattr(unit, 'fuse_cooldown', 0) > 0 and int(unit.id) in (117, 118, 119):
                 print(f">> [!] {unit.name} tiene un cooldown de {unit.fuse_cooldown} turno(s) para fusionarse/separarse.")
                 return False
+
+            # 5. Ariana & Margarita (176): solo 1 Zona Foco por turno (compartido entre ataque y activa)
+            if int(unit.id) == 176 and getattr(unit, 'zona_foco_used_this_turn', False):
+                print(f">> [!] {unit.name} ya proyectó una Zona Foco en este turno.")
+                return False
                 
             return True
             
@@ -709,16 +719,18 @@ class GameState:
                     110: (18, 26, "Margarita", "Helen"),
                     111: (5, 31, "Joel", "Bichots"),
                     117: (28, 30, "Cristóbal", "Josefa A"),
-                    120: (5, 4, "Joel", "Melsizis"),
                     159: (13, 14, "Emi", "Sofi"),
-                    172: (167, 5, "Yotnier", "Joel")
+                    172: (167, 5, "Yotnier", "Joel"),
+                    176: (20, 18, "Ariana", "Margarita"),
+                    180: (7, 179, "Dante", "Isabella")
                 }
                 evolution = {
                     88: (7, "Dante"),  # ID 88 evoluciona sobre ID 7
                     106: (22, "Rin"),
-                    107: (57, "Amira (Presidenta)"),
+                    107: (57, "Ami (Presidenta)"),
                     108: (11, "Ale"),
                     109: (68, "Dante (Yukata)"),
+                    120: (4, "Melsizis"),
                     131: (6, "Vicente"),
                     140: (59, "Crisby (Airsoft)"),
                     160: (27, "Dario"),
@@ -782,11 +794,12 @@ class GameState:
                 if getattr(self, 'active_environment', None):
                     env_id = int(self.active_environment.card.id)
                     card_tags = str(getattr(card, 'groups', '')).lower()
-                    if env_id == 52: # Zona de Juegos (+4 PV Max Health)
-                        if 'fuerzas especiales valenzuela' in card_tags:
+                    if env_id == 52: # Zona de Juegos (+4 PV Max Health, +1 ATK)
+                        if 'jackpots' in card_tags or int(card.id) in (22, 106):
                             card.max_health += 4
                             card.health += 4
-                            print(f">> [Zona de Juegos] ¡{card.name} obtiene +4 de Vida Máxima al invocarse! (Vida actual: {card.health})")
+                            card.attack += 1
+                            print(f">> [Zona de Juegos] ¡{card.name} obtiene +4 de Vida Máxima y +1 de Ataque al invocarse! (ATK: {card.attack}, Vida actual: {card.health})")
                     elif env_id == 133: # Taller de Artes (+2 ATK y +2 PV)
                         if 'artista' in card_tags:
                             card.attack += 2
@@ -798,12 +811,12 @@ class GameState:
                             card.max_health += 2
                             card.health += 2
                             print(f">> [Gimnasio] ¡{card.name} obtiene +2 de Vida Máxima al invocarse! (Vida actual: {card.health})")
-                    elif env_id == 166: # Recinto Militar (+2 PV Max Health, +1 ATK)
+                    elif env_id == 166: # Recinto Militar (+3 PV Max Health, +2 ATK)
                         if 'ex-estudiantes' in card_tags or int(card.id) in (22, 106):
-                            card.max_health += 2
-                            card.health += 2
-                            card.attack += 1
-                            print(f">> [Recinto Militar] ¡{card.name} obtiene +2 de Vida Máxima y +1 de Ataque al invocarse! (ATK: {card.attack}, Vida: {card.health})")
+                            card.max_health += 3
+                            card.health += 3
+                            card.attack += 2
+                            print(f">> [Recinto Militar] ¡{card.name} obtiene +3 de Vida Máxima y +2 de Ataque al invocarse! (ATK: {card.attack}, Vida: {card.health})")
                 
                 # Presencia de Isidora (173): Todos los aliados reciben +3 PV de Vida Máxima
                 if any(int(u.id) == 173 for u in self.board.get_all_units(player.id) if u is not card):
@@ -897,7 +910,7 @@ class GameState:
                         occupant.immobile_turns = max(getattr(occupant, 'immobile_turns', 0), 1)
                         print(f">> [Crisby Caballo] ¡Empuja a {occupant.name} a ({push_x}, {push_y}) e inmoviliza por 1 turno!")
             
-            # Mecánica Nico Cóndor (ID 85): Inflige 6 de daño a los enemigos que sobrevuela
+            # Mecánica Nico Cóndor (ID 85): Inflige 4 de daño a los enemigos que sobrevuela
             if int(unit.id) == 85:
                 passed_coords = set()
                 cur_x, cur_y = fx, fy
@@ -915,12 +928,12 @@ class GameState:
                 for px, py in passed_coords:
                     enemy_on_path = self.board.get_unit_at(px, py)
                     if enemy_on_path and enemy_on_path.owner_id != unit.owner_id:
-                        print(f">> [Nico Cóndor] ¡Vuela sobre {enemy_on_path.name} e inflige 6 de daño!")
-                        murio = enemy_on_path.take_damage(6, self)
+                        print(f">> [Nico Cóndor] ¡Vuela sobre {enemy_on_path.name} e inflige 4 de daño!")
+                        murio = enemy_on_path.take_damage(4, self)
                         if action.player_id == 0:
                             try:
                                 from src.domain.mission_manager import MissionManager
-                                MissionManager.track_damage(0, 6, getattr(unit, 'groups', ''))
+                                MissionManager.track_damage(0, 4, getattr(unit, 'groups', ''))
                                 if murio:
                                     MissionManager.track_kill(0, getattr(unit, 'groups', ''), getattr(enemy_on_path, 'groups', ''))
                             except Exception:
@@ -939,6 +952,26 @@ class GameState:
                 unit.has_first_move_buff = False
             print(f">> {unit.name} se movió a ({tx}, {ty})")
 
+            # Naty (Gallinita Ciega) (93): cuando un enemigo se mueve a o desde una casilla adyacente (1 vez por enemigo por turno)
+            for naty in list(self.board.get_all_units(1 - unit.owner_id)):
+                if int(naty.id) == 93 and naty.health > 0 and unit.health > 0:
+                    adj_from = max(abs(fx - naty.pos_x), abs(fy - naty.pos_y)) <= 1
+                    adj_to = max(abs(tx - naty.pos_x), abs(ty - naty.pos_y)) <= 1
+                    if adj_from or adj_to:
+                        if not hasattr(naty, 'naty_gallinita_hit_ids'):
+                            naty.naty_gallinita_hit_ids = set()
+                        u_key = id(unit)
+                        if u_key not in naty.naty_gallinita_hit_ids:
+                            naty.naty_gallinita_hit_ids.add(u_key)
+                            naty_dmg = self.get_effective_stats(naty)["attack"]
+                            print(f">> [Naty Gallinita Ciega] ¡{unit.name} se movió junto a {naty.name} y recibe {naty_dmg} de daño!")
+                            murio_naty = unit.take_damage(naty_dmg, self, source="naty_counter", attacker=naty)
+                            if murio_naty:
+                                if unit.rarity == "Excelencia":
+                                    self.excelenciaactive -= 1
+                                self.board.remove_unit(tx, ty)
+                                break
+
         elif action.type.name == "ATTACK":
             fx, fy = action.payload['from']
             attacker = self.board.get_unit_at(fx, fy)
@@ -946,6 +979,12 @@ class GameState:
             attacker.attacks_made = getattr(attacker, 'attacks_made', 0) + 1
             if attacker.attacks_made >= (2 if int(attacker.id) == 120 else 1):
                 attacker.has_attacked = True
+
+            # Ami (Reina) (107) Evolucionada: Antes de declarar un ataque, todos los aliados ganan +1 de Ataque este turno
+            if int(attacker.id) == 107 and getattr(attacker, 'evolution', False):
+                for ally_u in self.board.get_all_units(attacker.owner_id):
+                    ally_u.temporary_buffs.append({"type": "attack", "amount": 1, "duration": 1})
+                print(f">> [Ami Reina Evolucionada] ¡Todos los aliados ganan +1 de Ataque antes del ataque!")
             
             effective_attack = self.get_effective_stats(attacker)["attack"]
             
@@ -1000,6 +1039,23 @@ class GameState:
 
                 # Daniela (Muñeca Diabólica) (155): El primer ataque contra cada unidad enemiga inflige +4 de daño adicional
                 atk_damage = effective_attack
+                dist_atk = abs(fx - tx) + abs(fy - ty)
+
+                # Daniela (15) / Daniela Dermapatch (129): +2 / +3 al atacar a la unidad enemiga con más PV en el tablero
+                if int(attacker.id) in (15, 129):
+                    enemies_board = self.board.get_all_units(1 - attacker.owner_id)
+                    if enemies_board:
+                        max_enemy_hp = max(e.health for e in enemies_board)
+                        if target.health >= max_enemy_hp:
+                            bonus_d = 3 if int(attacker.id) == 129 else 2
+                            atk_damage += bonus_d
+                            print(f">> [{attacker.name}] ¡Ataca al enemigo con más PV ({target.health}) y gana +{bonus_d} de Ataque en este ataque!")
+
+                # Melsizis (Ping Pong) (120) Evolucionada: +4 de daño al golpear a Rango 2 o más
+                if int(attacker.id) == 120 and getattr(attacker, 'evolution', False) and dist_atk >= 2:
+                    atk_damage += 4
+                    print(f">> [Melsizis Ping Pong - Evolución] ¡Golpe a distancia ({dist_atk}) inflige +4 de daño!")
+
                 if int(attacker.id) == 155:
                     if not hasattr(attacker, 'daniela_attacked_targets'):
                         attacker.daniela_attacked_targets = set()
@@ -1011,10 +1067,11 @@ class GameState:
 
                 # Check for Vampira Lifesteal
                 margaritas = [u for u in self.board.get_all_units(action.player_id) if int(u.id) == 91]
+                is_unblockable = (int(attacker.id) == 172)
                 
                 health_before = target.health
                 # Aplicar daño
-                murió = target.take_damage(atk_damage, self, source="attack", attacker=attacker)
+                murió = target.take_damage(atk_damage, self, source="attack", attacker=attacker, unblockable=is_unblockable)
                 damage_dealt = max(0, health_before - target.health) if not murió else health_before
                 
                 if margaritas and damage_dealt > 0:
@@ -1033,7 +1090,7 @@ class GameState:
                     print(f">> [Richi Dermapatch] ¡Al derrotar a un enemigo, restaura {friendly_base.health - old_hp} PV a la Base aliada! (Vida Base: {friendly_base.health}/80)")
 
                 if int(attacker.id) == 90 and murió:
-                    excess = effective_attack - health_before
+                    excess = atk_damage - health_before
                     if excess > 0:
                         enemy_id = 1 - action.player_id
                         self.players[enemy_id].health -= excess
@@ -1047,10 +1104,10 @@ class GameState:
                     target.temporary_buffs.append({"type": "attack", "amount": -3, "duration": 1})
                     print(f">> [Ariana Rapera] ¡Reduce el ataque de {target.name} en 3!")
 
-                # Carta 162: Diego S. (Mojados) - Aplica estado Mojado por 2 turnos
+                # Carta 162: Diego S. (Mojados) - Aplica estado Mojado por 1 turno
                 if int(attacker.id) == 162 and not murió:
-                    target.wet_turns = 2
-                    print(f">> [Diego S. Mojados] ¡Aplica estado Mojado a {target.name} por 2 turnos!")
+                    target.wet_turns = 1
+                    print(f">> [Diego S. Mojados] ¡Aplica estado Mojado a {target.name} por 1 turno!")
 
                 # Carta 172: Yotnier & Joel (Quemadores) - Al eliminar, lanzamiento adicional de 8 de daño en rango
                 if int(attacker.id) == 172 and murió:
@@ -1062,11 +1119,21 @@ class GameState:
                     if candidates:
                         extra_target = candidates[0]
                         print(f">> [Yotnier & Joel Quemadores] ¡Lanzamiento adicional inflige 8 de daño a {extra_target.name}!")
-                        ex_died = extra_target.take_damage(8, self, source="attack", attacker=attacker)
+                        ex_died = extra_target.take_damage(8, self, source="attack", attacker=attacker, unblockable=True)
                         if ex_died:
                             if extra_target.rarity == "Excelencia":
                                 self.excelenciaactive -= 1
                             self.board.remove_unit(extra_target.pos_x, extra_target.pos_y)
+
+                # Carta 176: Ariana & Margarita (Teatrales) - Al atacar, proyecta Zona Foco sobre la casilla objetivo (1/turno)
+                if int(attacker.id) == 176 and not getattr(attacker, 'zona_foco_used_this_turn', False):
+                    attacker.zona_foco_used_this_turn = True
+                    self.focus_zones.append({
+                        'pos': (tx, ty),
+                        'owner_id': attacker.owner_id,
+                        'turns_remaining': 2
+                    })
+                    print(f">> [Ariana & Margarita - Zona Foco] ¡Proyecta una Zona Foco en ({tx}, {ty}) por 2 turnos!")
 
                 # ID 140: Crisby (Bunker de guerra)
                 # Al declarar un ataque, inflige su Ataque al objetivo principal y 4 de daño en área a todas las unidades enemigas adyacentes al objetivo.
@@ -1152,7 +1219,7 @@ class GameState:
                 # 🔌 CABLE 2: ¡PUENTE DE ACTIVACIONES MANUALES!
                 # =========================================================
                 from src.domain.ability_manager import AbilityManager
-                AbilityManager.trigger_on_activate(unit, self)
+                AbilityManager.trigger_on_activate(unit, self, payload=action.payload)
                 # =========================================================
             else:
                 print(f">> [!] No hay unidad en ({fx}, {fy}) para activar habilidad.")
@@ -1194,11 +1261,56 @@ class GameState:
         
         # Robar carta al inicio del turno
         self.draw_card(current_player)
+
+        # Carta 176: Resolver Zonas Foco al inicio de cada turno
+        if getattr(self, 'focus_zones', None):
+            for zone in list(self.focus_zones):
+                zx, zy = zone['pos']
+                z_owner = zone['owner_id']
+                occupant = self.board.get_unit_at(zx, zy)
+                if occupant:
+                    if int(occupant.owner_id) != int(z_owner):
+                        print(f">> [Zona Foco] ¡{occupant.name} en ({zx}, {zy}) recibe 3 de daño directo!")
+                        died = occupant.take_damage(3, self, source="focus_zone")
+                        if died:
+                            if occupant.rarity == "Excelencia":
+                                self.excelenciaactive -= 1
+                            self.board.remove_unit(zx, zy)
+                    else:
+                        tags = str(getattr(occupant, 'groups', '')).lower()
+                        bonus_atk = 2 if ('tralaleros' in tags or int(occupant.id) in (22, 106)) else 1
+                        occupant.temporary_buffs = [
+                            b for b in getattr(occupant, 'temporary_buffs', [])
+                            if b.get('source') != 'focus_zone'
+                        ]
+                        occupant.temporary_buffs.append({
+                            "type": "attack",
+                            "amount": bonus_atk,
+                            "duration": 1,
+                            "source": "focus_zone",
+                        })
+                        if bonus_atk == 2:
+                            healed = occupant.heal(2, self)
+                            print(f">> [Zona Foco] ¡{occupant.name} (Tralaleros) gana +2 ATK y restaura {healed} PV!")
+                        else:
+                            print(f">> [Zona Foco] ¡{occupant.name} gana +1 ATK este turno!")
+
+        # Entorno ID 177: Calles a Oscuras (Universal)
+        if getattr(self, 'active_environment', None) and int(self.active_environment.card.id) == 177:
+            for unit in list(self.board.get_all_units(self.current_player_id)):
+                unit.temporary_buffs.append({"type": "attack", "amount": 2, "duration": 1})
+                unit.temporary_buffs.append({"type": "speed", "amount": 1, "duration": 1})
+                print(f">> [Calles a Oscuras] {unit.name} gana +2 ATK y +1 VEL este turno a cambio de 4 PV.")
+                died = unit.take_damage(4, self, source="environment")
+                if died:
+                    if unit.rarity == "Excelencia":
+                        self.excelenciaactive -= 1
+                    self.board.remove_unit(unit.pos_x, unit.pos_y)
             
         # Llamar trigger_on_turn_start de AbilityManager
         try:
             from src.domain.ability_manager import AbilityManager
-            for unit in self.board.get_all_units(self.current_player_id):
+            for unit in list(self.board.get_all_units(self.current_player_id)):
                 AbilityManager.trigger_on_turn_start(unit, self)
         except ImportError:
             pass
@@ -1294,6 +1406,18 @@ class GameState:
         
         current_p.crisby_cost_reduction_active = False
         current_p.d_economia_cost_reduction_active = False
+
+        # Decrementar duración de Zonas Foco al final de cada turno del creador (incluye el turno en que se invocó)
+        if getattr(self, 'focus_zones', None):
+            remaining_zones = []
+            for zone in self.focus_zones:
+                if int(zone['owner_id']) == int(self.current_player_id):
+                    zone['turns_remaining'] -= 1
+                if zone['turns_remaining'] > 0:
+                    remaining_zones.append(zone)
+                else:
+                    print(f">> [Zona Foco] La Zona Foco en {zone['pos']} se ha disipado.")
+            self.focus_zones = remaining_zones
         
         # 2. Cambiar de jugador
         self.current_player_id = 1 - self.current_player_id

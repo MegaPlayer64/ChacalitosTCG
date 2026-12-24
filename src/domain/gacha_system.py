@@ -12,44 +12,38 @@ class GachaSystem:
     # Configuración declarativa de banners (sin range() manuales)
     BANNERS = {
         "SIMCE": {
-            "destacadas": {60, 61, 88, 120, 130, 131, 134, 170, 172},
-            "tags_comunes": {"Cabezal de Tren", "Ex-estudiantes", "Deportistas"},
+            "destacadas": {60, 61, 88, 120, 130, 134, 166, 170, 172, 174, 181},
+            "tags_comunes": {"Cabezal de Tren", "Jackpots", "Ex-estudiantes", "Deportistas"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
         "ALIANZAS": {
-            "destacadas": {68, 69, 70, 72, 73, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 169},
+            "destacadas": {68, 69, 70, 72, 73, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 167, 169},
             "tags_comunes": {"3_NAI", "Danza", "PlaceHolder"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
         "HALLOWEEN": {
-            "destacadas": {81, 89, 91, 92, 152, 153, 154, 155, 173},
+            "destacadas": {81, 89, 91, 92, 152, 153, 154, 155, 177, 94, 95, 98, 135, 146, 147, 182},
             "tags_comunes": {"Tralaleros", "PlaceHolder", "3_NAI"},
             "comunes_extra": {82},  # Gorro Soviético (buscado por Helen Soviética #154)
             "permitir_excelencias": True,
         },
         "FERIA_LIBRO": {
-            "destacadas": {75, 76, 77, 80, 101, 103, 104, 133, 139, 140},
+            "destacadas": {75, 76, 77, 80, 101, 103, 104, 133, 139, 140, 173, 176, 179, 180},
             "tags_comunes": {"Literatura", "Sucesores", "Nuevo"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
         "GALAS": {
-            "destacadas": {121, 125, 132, 157, 158, 159, 160, 161, 162, 163, 168, 171},
-            "tags_comunes": {"Mish-B", "Sucesores", "Fuerzas Especiales Valenzuela"},
+            "destacadas": {121, 125, 131, 132, 157, 158, 159, 160, 161, 162, 163, 168, 171, 175, 177},
+            "tags_comunes": {"Mish-Neo", "Sucesores", "Jackpots"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
         "RAICES": {
-            "destacadas": {66, 67, 79, 83, 84, 86, 87, 117, 142, 149},
-            "tags_comunes": {"Mish-A", "Cabezal de Tren"},
-            "comunes_extra": set(),
-            "permitir_excelencias": True,
-        },
-        "JURASICO": {
-            "destacadas": {94, 95, 98, 135, 146, 147, 166, 167},
-            "tags_comunes": {"Ex-estudiantes", "Nuevo", "Tralaleros", "PlaceHolder"},
+            "destacadas": {66, 67, 79, 83, 84, 86, 87, 117, 142, 149, 178},
+            "tags_comunes": {"Mish-OG", "Cabezal de Tren"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
@@ -61,8 +55,8 @@ class GachaSystem:
             },
             "tags_comunes": {
                 "3_NAI", "Artista", "Cabezal de Tren", "Danza", "Deportistas",
-                "Ex-estudiantes", "Fuerzas Especiales Valenzuela", "Futboleros",
-                "Literatura", "Mish-A", "Mish-B", "Músico", "Nuevo", "PlaceHolder", "Tecnológico",
+                "Ex-estudiantes", "Jackpots", "Futboleros",
+                "Literatura", "Mish-OG", "Mish-Neo", "Músico", "Nuevo", "PlaceHolder", "Tecnológico",
             },
             "comunes_extra": {82},
             "permitir_excelencias": False,

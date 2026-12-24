@@ -24,32 +24,40 @@ class Unit(Card):
         self.static_abilities = []
         if str(self.id) == "56" or self.name == 'Margarita (Vintage)':
             self.static_abilities.append({"type": "buff_tag_attack", "tag": ["tralaleros", "artista"], "amount": 1})
+        elif str(self.id) == "57" or self.name in ('Ami (Presidenta)', 'Amira (Presidenta)'):
+            self.static_abilities.append({"type": "buff_other_allies_attack", "amount": 1})
         elif str(self.id) == "60" or self.name == 'Melsizis (DT)':
-            self.static_abilities.append({"type": "buff_tag_attack", "tag": "fuerzas especiales valenzuela", "amount": 1})
-            self.static_abilities.append({"type": "buff_tag_speed_if_tag_present", "target_tag": "fuerzas especiales valenzuela", "condition_tag": "cabezal de tren", "amount": 1})
+            self.static_abilities.append({"type": "buff_tag_attack", "tag": "jackpots", "amount": 1})
+            self.static_abilities.append({"type": "buff_tag_speed_if_tag_present", "target_tag": "jackpots", "condition_tag": "cabezal de tren", "amount": 1})
         elif str(self.id) == "84" or self.name == 'Stefano (Viejo)':
             self.static_abilities.append({"type": "buff_tag_speed", "tag": ["cabezal de tren", "ex-estudiantes"], "amount": 1})
             self.static_abilities.append({"type": "buff_tag_attack", "tag": "ex-estudiantes", "amount": 1})
         elif str(self.id) == "106":
             self.static_abilities.append({"type": "buff_adj_attack", "amount": 2})
         elif str(self.id) == "160" or self.name == 'Dario (Pianista)':
-            self.static_abilities.append({"type": "buff_tag_attack", "tag": ["mish-b", "músico", "musico"], "amount": 1})
+            self.static_abilities.append({"type": "buff_tag_attack", "tag": ["mish-neo", "músico", "musico"], "amount": 1})
         elif str(self.id) == "170" or self.name == 'Capzy (Director de Coro)':
             self.static_abilities.append({"type": "buff_tag_speed", "tag": "cabezal de tren", "amount": 1})
-            self.static_abilities.append({"type": "buff_tag_attack_if_tag_present", "target_tag": "cabezal de tren", "condition_tag": "fuerzas especiales valenzuela", "amount": 1})
+            self.static_abilities.append({"type": "buff_tag_attack_if_tag_present", "target_tag": "cabezal de tren", "condition_tag": "jackpots", "amount": 1})
         elif str(self.id) == "171" or self.name == 'Sabch (Jazz-guitar)':
             self.sabch_mode = 'soporte'
             self.static_abilities.append({
                 "type": "buff_tag_attack",
-                "tag": ["sucesores", "fuerzas especiales valenzuela"],
+                "tag": ["sucesores", "jackpots", "tecnológico", "tecnologico"],
                 "amount": 1
             })
+        elif str(self.id) == "180" or self.name == 'Dante & Isabella (Duales)':
+            self.dual_mode = 'base'
         self._immobile_turns = 0
         self.evolution = False
         self.has_first_move_buff = False
         self.fuse_cooldown = 0
 
         self.ability_used_this_turn = False
+        self.zona_foco_used_this_turn = False
+        self.naty_gallinita_hit_ids = set()
+        self.axel_bonus_count = 0
+        self.steam_first_turn_applied = False
         # Buffs temporales (Hechizos y estados por turnos)
         self.temporary_buffs = []
         
@@ -73,28 +81,28 @@ class Unit(Card):
             return
         self._immobile_turns = max(0, value)
 
-    def take_damage(self, amount: int, game_state, source: str = "attack", attacker = None, is_redirected: bool = False) -> bool:
+    def take_damage(self, amount: int, game_state, source: str = "attack", attacker = None, is_redirected: bool = False, unblockable: bool = False) -> bool:
         # """Resta vida y devuelve True si la unidad murió."""
         # Carta 152: Ami (Pesadillas) Clon al recibir daño
         if getattr(self, 'is_clone', False) and int(getattr(self, 'id', -1)) == 152:
             print(f">> [Ami Pesadillas - Clon] ¡El clon de {self.name} recibe daño y explota!")
             if attacker:
-                attacker.take_damage(4, game_state, source="clon_explosion")
-                print(f">> [Ami Pesadillas - Clon] ¡Explosión inflige 4 de daño a {attacker.name}!")
+                attacker.take_damage(5, game_state, source="clon_explosion")
+                print(f">> [Ami Pesadillas - Clon] ¡Explosión inflige 5 de daño a {attacker.name}!")
             elif game_state:
                 # Daño al enemigo más cercano o adyacente
                 enemy_id = 1 - getattr(self, 'owner_id', 0)
                 for u in game_state.board.get_all_units(enemy_id):
                     if abs(u.pos_x - self.pos_x) + abs(u.pos_y - self.pos_y) <= 1:
-                        u.take_damage(4, game_state, source="clon_explosion")
-                        print(f">> [Ami Pesadillas - Clon] ¡Explosión inflige 4 de daño a {u.name}!")
+                        u.take_damage(5, game_state, source="clon_explosion")
+                        print(f">> [Ami Pesadillas - Clon] ¡Explosión inflige 5 de daño a {u.name}!")
                         break
             if game_state and self.pos_x != -1 and self.pos_y != -1:
                 game_state.board.remove_unit(self.pos_x, self.pos_y)
             return True
 
         # Carta 130: Vicente (Portero) - Guardaespaldas
-        if not is_redirected and game_state and getattr(self, 'owner_id', None) is not None and int(getattr(self, 'id', -1)) != 130:
+        if not is_redirected and not unblockable and game_state and getattr(self, 'owner_id', None) is not None and int(getattr(self, 'id', -1)) != 130:
             vicentes = [u for u in game_state.board.get_all_units(self.owner_id)
                         if int(u.id) == 130 and u.health > 0 and (abs(u.pos_x - self.pos_x) + abs(u.pos_y - self.pos_y) <= 1)]
             if vicentes:
@@ -103,7 +111,11 @@ class Unit(Card):
                 return portero.take_damage(amount, game_state, source=source, attacker=attacker, is_redirected=True)
 
         from src.domain.ability_manager import AbilityManager
-        AbilityManager.trigger_on_damage_received(self, amount, game_state)
+        # Reducción por pasivas antes de aplicar daño (ej. Iara 21; Chino 61 se gestiona abajo salvo unblockable)
+        if int(getattr(self, 'id', -1)) == 21 and not unblockable and game_state:
+            amount = AbilityManager._iara_on_damage_received(self, amount, game_state)
+        elif int(getattr(self, 'id', -1)) == 61 and not unblockable and not getattr(self, 'ability_used_this_turn', False) and game_state:
+            AbilityManager.trigger_on_damage_received(self, amount, game_state, source=source, attacker=attacker)
         
         # Entorno ID 73: Escenario de Baile
         active_env = getattr(game_state, 'active_environment', None)
@@ -123,6 +135,13 @@ class Unit(Card):
             tags = str(getattr(self, 'groups', '')).lower()
             if 'derma-patch' in tags or 'dermapatch' in tags or int(self.id) in (22, 106):
                 amount = max(1, amount - 1)
+
+        # Carta 150: Pedro - Reduce en 1 el daño recibido de ataques cuerpo a cuerpo
+        if int(getattr(self, 'id', -1)) == 150 and source == 'attack' and attacker is not None:
+            dist = abs(getattr(attacker, 'pos_x', self.pos_x) - self.pos_x) + abs(getattr(attacker, 'pos_y', self.pos_y) - self.pos_y)
+            if dist <= 1:
+                amount = max(0, amount - 1)
+                print(f">> [Pasiva Pedro] ¡Reduce en 1 el daño cuerpo a cuerpo! Daño recibido: {amount}")
 
         # Reducción permanente de daño (Dante Destacado Académico / Tralaleros-Danza)
         if getattr(self, 'permanent_dmg_reduction', 0) > 0 and source == 'attack':
@@ -144,17 +163,27 @@ class Unit(Card):
             amount = max(0, amount - 3)
             print(f">> [Pasiva Emi Dermapatch] ¡Reduce el daño de Truco en 3! Daño recibido: {amount}")
                 
-        if self.has_shield:
-            damage_taken = amount // 2
+        old_hp = self.health
+        if self.has_shield and not unblockable:
+            damage_taken = (amount + 1) // 2 if int(getattr(self, 'id', -1)) in (17, 126) else amount // 2
             self.health -= damage_taken
             print(f">> {self.name} recibió {amount} de daño, pero su escudo lo redujo a {damage_taken}! (Vida restante: {self.health})")
             self.has_shield = False
-        elif self.id == 61 and not self.ability_used_this_turn:
+        elif int(getattr(self, 'id', -1)) == 61 and not unblockable and not getattr(self, 'ability_used_this_turn', False):
+            damage_taken = 0
             print(f">> {self.name} recibió {amount} de daño, pero su inmunidad lo protegió! (Vida restante: {self.health})")
             self.ability_used_this_turn = True
         else:
+            damage_taken = amount
             self.health -= amount
             print(f">> {self.name} recibió {amount} de daño! (Vida restante: {self.health})")
+
+        actual_damage = max(0, old_hp - max(0, self.health))
+        if game_state and int(getattr(self, 'id', -1)) in (79, 89):
+            AbilityManager.trigger_on_damage_received(
+                self, actual_damage, game_state, source=source, attacker=attacker
+            )
+
         if self.health <= 0:
             AbilityManager.trigger_on_death(self, game_state)
             return True
@@ -182,8 +211,10 @@ class Unit(Card):
         self.has_moved = False
         self.has_attacked = False
         self.ability_used_this_turn = False
+        self.zona_foco_used_this_turn = False
         self.attacks_made = 0
         self.truco_buff_used_this_turn = False
+        self.naty_gallinita_hit_ids = set()
         if getattr(self, 'immobile_turns', 0) > 0:
             self.immobile_turns -= 1
         if is_owner and getattr(self, 'fuse_cooldown', 0) > 0:

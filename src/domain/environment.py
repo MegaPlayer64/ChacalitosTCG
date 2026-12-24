@@ -11,7 +11,7 @@ class Environment:
                 unit = game_state.board.get_unit_at(x, y)
                 if unit:
                     # Aquí comparamos los grupos/tags de la unidad con los del entorno (self.card)
-                    # Ejemplo: if 'Fuerzas Especiales Valenzuela' in unit.groups:
+                    # Ejemplo: if 'Jackpots' in unit.groups:
                     #              aplicar_efecto()
                     pass
 

@@ -28,8 +28,6 @@ class AbilityManager:
         elif uid == 103:
             unit.revive_available = True
             unit.dead_musicians_after_entry = []
-        elif uid == 108:
-            AbilityManager._ale_alianza_on_evolve(unit, game_state)
         elif uid == 109:
             unit.has_first_move_buff = True
         elif uid == 138:
@@ -47,12 +45,12 @@ class AbilityManager:
         elif uid == 171:
             if not hasattr(unit, 'sabch_mode'):
                 unit.sabch_mode = 'soporte'
-            has_aura = any(ab.get('type') == 'buff_tag_attack' and ab.get('tag') == ["sucesores", "fuerzas especiales valenzuela"]
+            has_aura = any(ab.get('type') == 'buff_tag_attack' and ab.get('tag') == ["sucesores", "jackpots", "tecnológico", "tecnologico"]
                            for ab in getattr(unit, 'static_abilities', []))
             if unit.sabch_mode == 'soporte' and not has_aura:
                 unit.static_abilities.append({
                     "type": "buff_tag_attack",
-                    "tag": ["sucesores", "fuerzas especiales valenzuela"],
+                    "tag": ["sucesores", "jackpots", "tecnológico", "tecnologico"],
                     "amount": 1
                 })
         elif uid == 173:
@@ -70,7 +68,7 @@ class AbilityManager:
                 })
 
     @staticmethod
-    def trigger_on_activate(unit, game_state):
+    def trigger_on_activate(unit, game_state, payload=None):
         if int(unit.id) == 12:
             AbilityManager._stefano_on_activate(unit, game_state)
         elif int(unit.id) == 25:
@@ -107,6 +105,10 @@ class AbilityManager:
             AbilityManager._crisby_mozo_on_activate(unit, game_state)
         elif int(unit.id) == 171:
             AbilityManager._sabch_on_activate(unit, game_state)
+        elif int(unit.id) == 176:
+            AbilityManager._ariana_margarita_on_activate(unit, game_state)
+        elif int(unit.id) == 180:
+            AbilityManager._dante_isabella_on_activate(unit, game_state, payload=payload)
 
     @staticmethod
     def trigger_on_attack(unit, game_state):
@@ -114,8 +116,6 @@ class AbilityManager:
             AbilityManager._kapsi_on_attack(unit, game_state)
         elif int(unit.id) == 15:
             AbilityManager._daniela_on_attack(unit, game_state)
-        elif int(unit.id) == 57:
-            AbilityManager._amira_presidenta_on_attack(unit, game_state)
         elif int(unit.id) == 81:
             AbilityManager._jose_enmascarado_on_attack(unit, game_state)
         elif int(unit.id) == 75:
@@ -128,17 +128,16 @@ class AbilityManager:
             AbilityManager._margarita_helen_lienzos_on_attack(unit, game_state)
 
     @staticmethod
-    def trigger_on_damage_received(unit, damage, game_state):
+    def trigger_on_damage_received(unit, damage, game_state, source="attack", attacker=None):
         if int(unit.id) == 61:
             AbilityManager._chino_quemadas_on_damage_received(unit, damage, game_state)
         elif int(unit.id) == 21:
-            AbilityManager._iara_on_damage_received(unit, damage, game_state)
+            return AbilityManager._iara_on_damage_received(unit, damage, game_state)
         elif int(unit.id) == 79:
-            AbilityManager._axel_on_damage_receaved(unit, game_state)
+            AbilityManager._axel_on_damage_receaved(unit, game_state, source=source)
         elif int(unit.id) == 89:
-            AbilityManager._ariana_camila_counter(unit, damage, game_state)
-        # elif int(unit.id) == 31:
-            # AbilityManager._martina_nueva_on_damage_received(unit, damage, game_state)
+            AbilityManager._ariana_camila_counter(unit, damage, game_state, source=source, attacker=attacker)
+        return damage
   
     @staticmethod
     def trigger_on_turn_start(unit, game_state):
@@ -254,6 +253,14 @@ class AbilityManager:
     def resolve_pending_ability(game_state, payload):
         pending = game_state.pending_ability
         if not pending: return False
+
+        if pending['ability'] == 'dante_isabella_mode':
+            mode = payload.get('mode')
+            sx, sy = pending['source_coords']
+            unit = game_state.board.get_unit_at(sx, sy)
+            if not unit or mode not in ('velocidad', 'rango'):
+                return False
+            return AbilityManager._apply_dante_isabella_mode(unit, mode, game_state)
         
         target = payload.get('target')
         if not isinstance(target, tuple): return False
@@ -280,11 +287,11 @@ class AbilityManager:
             enemy_unit = game_state.board.get_unit_at(tx, ty)
             dist = max(abs(fx - tx), abs(fy - ty))
             if enemy_unit and enemy_unit.owner_id != unit.owner_id and dist <= 3:
-                murio = enemy_unit.take_damage(7, game_state)
+                murio = enemy_unit.take_damage(4, game_state, source="spell")
                 if unit.owner_id == 0:
                     try:
                         from src.domain.mission_manager import MissionManager
-                        MissionManager.track_damage(0, 7, getattr(unit, 'groups', ''))
+                        MissionManager.track_damage(0, 4, getattr(unit, 'groups', ''))
                         if murio:
                             MissionManager.track_kill(0, getattr(unit, 'groups', ''), getattr(enemy_unit, 'groups', ''))
                     except Exception:
@@ -422,11 +429,12 @@ class AbilityManager:
             dist = max(abs(sx - tx), abs(sy - ty))
             eff_range = game_state.get_effective_stats(unit)["range_atk"]
             if enemy_unit and enemy_unit.owner_id != unit.owner_id and dist <= (eff_range + 1):
-                murio = enemy_unit.take_damage(5, game_state)
+                miku_dmg = 6 if (int(unit.id) == 109 and getattr(unit, 'evolution', False)) else 5
+                murio = enemy_unit.take_damage(miku_dmg, game_state)
                 if unit.owner_id == 0:
                     try:
                         from src.domain.mission_manager import MissionManager
-                        MissionManager.track_damage(0, 5, getattr(unit, 'groups', ''))
+                        MissionManager.track_damage(0, miku_dmg, getattr(unit, 'groups', ''))
                         if murio:
                             MissionManager.track_kill(0, getattr(unit, 'groups', ''), getattr(enemy_unit, 'groups', ''))
                     except Exception:
@@ -450,6 +458,10 @@ class AbilityManager:
             if target_unit and target_unit.owner_id == unit.owner_id:
                 heal_amt = pending.get('heal_amount', 0)
                 healed = target_unit.heal(heal_amt, game_state)
+                tags = str(getattr(target_unit, 'groups', '')).lower()
+                if '3_nai' in tags or 'danza' in tags or int(target_unit.id) in (22, 106):
+                    target_unit.temporary_buffs.append({"type": "attack", "amount": 1, "duration": 1})
+                    print(f">> [Isacovic Vaca] ¡{target_unit.name} recibe +1 de Ataque este turno!")
                 unit.ability_used_this_turn = True
                 game_state.pending_ability = None
                 print(f">> [Isa Vaca] ¡Restaura {healed} PV a {target_unit.name}! (Vida: {target_unit.health}/{target_unit.max_health})")
@@ -581,7 +593,7 @@ class AbilityManager:
             if not source: return False
             if target_unit and target_unit.owner_id == source.owner_id:
                 tags = str(getattr(target_unit, 'groups', '')).lower()
-                is_special = ('fuerzas especiales valenzuela' in tags or 'músico' in tags or 'musico' in tags 
+                is_special = ('jackpots' in tags or 'músico' in tags or 'musico' in tags 
                               or 'danza' in tags or int(target_unit.id) in (22, 106))
                 buff_amount = 3 if is_special else 1
                 target_unit.temporary_buffs.append({"type": "attack", "amount": buff_amount, "duration": 1})
@@ -589,6 +601,27 @@ class AbilityManager:
                 print(f">> [Vicente Conejo Malo] ¡{target_unit.name} gana +{buff_amount} de Ataque este turno!")
                 return True
             print(">> [Vicente Conejo Malo] Selecciona un aliado válido.")
+            return False
+
+        elif pending['ability'] == 'zona_foco_select':
+            sx, sy = pending['source_coords']
+            source = game_state.board.get_unit_at(sx, sy)
+            if not source: return False
+            if getattr(source, 'zona_foco_used_this_turn', False):
+                print(">> [Zona Foco] Ya proyectaste una Zona Foco este turno.")
+                return False
+            dist = abs(tx - sx) + abs(ty - sy)
+            if game_state.board.is_within_bounds(tx, ty) and dist <= 2:
+                game_state.focus_zones.append({
+                    'pos': (tx, ty),
+                    'owner_id': source.owner_id,
+                    'turns_remaining': 2
+                })
+                source.zona_foco_used_this_turn = True
+                source.ability_used_this_turn = True
+                print(f">> [Ariana & Margarita - Zona Foco] ¡Proyecta una Zona Foco en ({tx}, {ty}) por 2 turnos!")
+                return True
+            print(">> [Zona Foco] Selecciona una casilla dentro de alcance 2 (Manhattan).")
             return False
 
         elif pending['ability'] == 'caporal_split':
@@ -700,6 +733,7 @@ class AbilityManager:
             163: AbilityManager._spell_163_effect,
             164: AbilityManager._spell_164_effect,
             168: AbilityManager._spell_168_effect,
+            178: AbilityManager._spell_178_effect,
         }
         
         method = effect_methods.get(int(card.id))
@@ -798,12 +832,12 @@ class AbilityManager:
             
         tx, ty = target
         target_unit = game_state.board.get_unit_at(tx, ty)
-        player = game_state.players[target_unit.owner_id]
-        if not target_unit or target_unit.owner_id != player.id: return False
-        
+        if not target_unit or target_unit.owner_id != game_state.current_player_id:
+            return False
         
         tags = str(getattr(target_unit, 'groups', '')).lower()
-        heal_amount = 12 if 'Fuerzas Especiales Valenzuela' in tags or 'Cabezal de Tren' in tags else 10
+        is_bonus = ('jackpots' in tags or 'cabezal de tren' in tags or int(target_unit.id) in (22, 106))
+        heal_amount = 12 if is_bonus else 10
         
         player = game_state.players[target_unit.owner_id]
         if getattr(player, 'cant_heal_turns', 0) > 0:
@@ -817,6 +851,9 @@ class AbilityManager:
                     MissionManager.track_heal(0, heal_amount, getattr(target_unit, 'groups', ''))
                 except Exception:
                     pass
+        if is_bonus:
+            target_unit.temporary_buffs.append({"type": "speed", "amount": 1, "duration": 1})
+            print(f">> [Pan con Mayo] ¡{target_unit.name} gana +1 de Velocidad este turno!")
         return True
 
     @staticmethod
@@ -886,8 +923,8 @@ class AbilityManager:
                 except Exception:
                     pass
         
-        tags = str(getattr(target_unit, 'groups', ''))
-        if 'Danza' in tags or 'Música' in tags:
+        tags = str(getattr(target_unit, 'groups', '')).lower()
+        if 'danza' in tags or 'músico' in tags or 'musico' in tags or int(target_unit.id) in (22, 106):
             fx, fy = target
             
             player = game_state.players[target_unit.owner_id]
@@ -897,8 +934,7 @@ class AbilityManager:
                     tx, ty = fx + dx, fy
                     game_state.board.move_unit(fx, fy, tx, ty)
                     print(f">> {target_unit.name} se movió a ({tx}, {ty}).")
-                    return True
-                return False
+                return True
             else:
                 game_state.pending_ability = {
                     'ability': 'encore',
@@ -908,8 +944,8 @@ class AbilityManager:
                 print(f">> [Farmeo de aura!] Selecciona la casilla a la que moverás a {target_unit.name} (Distancia máx 1).")
                 return True
         else:
-            print(">> [!] La unidad seleccionada no es Danza ni Música.")
-        return False
+            print(">> [!] La unidad seleccionada no es Danza ni Músico.")
+        return True
 
     @staticmethod
     def _spell_39_effect(card, target, game_state):
@@ -924,8 +960,8 @@ class AbilityManager:
                     if '3_nai' in tags or 'derma-patch' in tags:
                         count += 1
         
+        player = game_state.get_current_player()
         if count > 0:
-            player = game_state.get_current_player()
             if getattr(player, 'cant_heal_turns', 0) > 0:
                 print(f">> [!] {player.name} está bajo un efecto que impide la curación. No se curó la base.")
             else:
@@ -934,6 +970,9 @@ class AbilityManager:
                 print(f">> [Tik-Toks] Curó {heal_amt} PV a tu Base. Vida de la base: {player.health}/80")
         else:
             print(">> [Tik-Toks] No tienes aliados 3_NAI o Dermapatch en el tablero. No curó nada.")
+        if count >= 4:
+            game_state.draw_card(player)
+            print(">> [Tik-Toks] ¡Controlas 4 o más unidades 3_NAI / Derma-patch! Robas 1 carta.")
         return True
 
     @staticmethod
@@ -969,9 +1008,9 @@ class AbilityManager:
             print(f">> [!] {player.name} está bajo un efecto que impide la curación.")
         
         tags = str(getattr(target_unit, 'groups', '')).lower()
-        if 'derma-patch' in tags:
-            target_unit.temporary_buffs.append({"type": "attack", "amount": 2, "duration": 1})
-            print(f">> ¡Al ser Derma-patch, gana +2 de daño este turno!")
+        if 'derma-patch' in tags or 'dermapatch' in tags or int(target_unit.id) in (22, 106):
+            target_unit.attack += 2
+            print(f">> ¡Al ser Derma-patch, gana +2 de Ataque permanentemente!")
             
         return True
 
@@ -1098,8 +1137,8 @@ class AbilityManager:
 
         effective_attack = game_state.get_effective_stats(target_unit)["attack"]
 
-        # 3. Validar tope de ataque (12 o 9 según corresponda)
-        if effective_attack <= 12:
+        # 3. Validar tope de ataque (9 según CSV)
+        if effective_attack <= 9:
             print(f">> [Expulsión de clase] ¡{target_unit.name} (ATK: {effective_attack}) ha sido destruida!")
             
             # Guardar tags para las Misiones Diarias
@@ -1108,15 +1147,18 @@ class AbilityManager:
             game_state.board.remove_unit(tx, ty)
 
             # Notificar la baja al tracker
-            from domain.mission_manager import MissionManager
-            MissionManager.track_kill(
-                killer_player_id=game_state.current_player_id,
-                killer_tags="hechizo",
-                victim_tags=victim_tags
-            )
+            try:
+                from src.domain.mission_manager import MissionManager
+                MissionManager.track_kill(
+                    killer_player_id=game_state.current_player_id,
+                    killer_tags="hechizo",
+                    victim_tags=victim_tags
+                )
+            except Exception:
+                pass
             return True
         else:
-            print(f">> [Expulsión de clase] {target_unit.name} tiene más de 12 de ataque ({effective_attack}). Inmune.")
+            print(f">> [Expulsión de clase] {target_unit.name} tiene más de 9 de ataque ({effective_attack}). Inmune.")
             return False
 
     @staticmethod
@@ -1182,12 +1224,12 @@ class AbilityManager:
         if adj_count >= 2:
             player = game_state.players[target_unit.owner_id]
             if getattr(player, 'cant_heal_turns', 0) == 0:
-                target_unit.health = min(target_unit.max_health, target_unit.health + 15)
-                print(f">> [Escuadrón Paramédico] {target_unit.name} ha sido curado por 15 PV por tener {adj_count} aliados cerca. Vida actual: {target_unit.health}")
+                target_unit.health = min(target_unit.max_health, target_unit.health + 10)
+                print(f">> [Escuadrón Paramédico] {target_unit.name} ha sido curado por 10 PV por tener {adj_count} aliados cerca. Vida actual: {target_unit.health}")
                 if target_unit.owner_id == 0:
                     try:
                         from src.domain.mission_manager import MissionManager
-                        MissionManager.track_heal(0, 15, getattr(target_unit, 'groups', ''))
+                        MissionManager.track_heal(0, 10, getattr(target_unit, 'groups', ''))
                     except Exception:
                         pass
             else:
@@ -1400,16 +1442,22 @@ class AbilityManager:
         return damage
     @staticmethod
     def _STEAM_on_turn_start(unit, game_state):
-        for unit in game_state.board.get_all_units(unit.owner_id):
-            if "Derma-patch" in unit.groups and unit.health < unit.max_health: 
-                unit.health = min(unit.max_health, unit.health + 2)
-                print(f">> [Habilidad STEAM]: {unit.name} ha recibido 2 HP de curación.")
-                if unit.owner_id == 0:
-                    try:
-                        from src.domain.mission_manager import MissionManager
-                        MissionManager.track_heal(0, 2, getattr(unit, 'groups', ''))
-                    except Exception:
-                        pass
+        tags = str(getattr(unit, 'groups', '')).lower()
+        if 'derma-patch' in tags or 'dermapatch' in tags or int(unit.id) in (22, 106):
+            if unit.health < unit.max_health:
+                healed = unit.heal(2, game_state)
+                if healed > 0:
+                    print(f">> [Habilidad STEAM]: {unit.name} ha recibido {healed} HP de curación.")
+                    if unit.owner_id == 0:
+                        try:
+                            from src.domain.mission_manager import MissionManager
+                            MissionManager.track_heal(0, healed, getattr(unit, 'groups', ''))
+                        except Exception:
+                            pass
+            if not getattr(unit, 'steam_first_turn_applied', False):
+                unit.steam_first_turn_applied = True
+                unit.temporary_buffs.append({"type": "speed", "amount": 1, "duration": 1})
+                print(f">> [Habilidad STEAM]: {unit.name} gana +1 de Velocidad en su primer turno en el tablero.")
     
     @staticmethod
     def _nico_on_turn_start(unit, game_state):
@@ -1437,21 +1485,21 @@ class AbilityManager:
                 
     @staticmethod
     def _iara_on_damage_received(unit, damage, game_state):
-        count = sum(1 for u in game_state.board.get_all_units() if "Tralaleros" in u.groups)
+        count = sum(
+            1 for u in game_state.board.get_all_units(unit.owner_id)
+            if 'tralaleros' in str(getattr(u, 'groups', '')).lower() or int(u.id) in (22, 106)
+        )
         if count >= 2:
-            return max(0, damage - 2)
+            reduced = max(0, damage - 2)
+            print(f">> [Iara] Reduce el daño recibido en 2 ({damage} -> {reduced}).")
+            return reduced
         return damage
     
     @staticmethod
     def _daniela_on_attack(unit, game_state):
-        # Habilidad: Si el objetivo tiene más vida que ella, gana +2 de daño
-        # Como no tenemos el objetivo específico aquí, verificamos si hay enemigos más fuertes cerca
-        enemy_id = 1 - unit.owner_id
-        enemies = game_state.board.get_all_units(enemy_id)
-        stronger_enemies = [e for e in enemies if e.health > unit.health]
-        if stronger_enemies:
-            unit.attack += 2
-            print(f">> [Habilidad Daniela]: {unit.name} ha ganado +2 de daño (objetivo más fuerte detectado).") 
+        # La bonificación +2 de Daniela ahora se aplica únicamente durante el ataque
+        # al enemigo con más PV en game_state.py (no permanente).
+        return 
 
     @staticmethod
     def _dante_economista_main_ability(unit, game_state):
@@ -1485,8 +1533,9 @@ class AbilityManager:
     def _nico_on_activate(unit, game_state):
         if unit.immobile_turns == 0:
             unit.immobile_turns = 3
-            unit.attack += 3
-            print(f">> [Habilidad Nico]: {unit.name} no puede moverse por 2 turnos y ha ganado +3 de daño.")
+            unit.attack += 2
+            unit.ability_used_this_turn = True
+            print(f">> [Habilidad Nico]: {unit.name} no puede moverse por 2 turnos y ha ganado +2 de daño.")
         else:
             print(f">> [Habilidad Nico]: {unit.name} no puede moverse. Ya tiene {unit.immobile_turns} turnos inmovil restantes.")
     
@@ -1553,9 +1602,20 @@ class AbilityManager:
     def _dragon_menor_on_turn_start(unit, game_state):
         unit.turns_alive = getattr(unit, 'turns_alive', 0) + 1
         
-        if unit.turns_alive == 3:
+        if unit.turns_alive == 2:
             cx, cy = unit.pos_x, unit.pos_y
             target_x = 5 if unit.owner_id == 0 else 0
+
+            # Inflige 10 de daño directo a cada unidad enemiga en esa fila (y = cy)
+            for ex in range(game_state.board.width):
+                enemy_u = game_state.board.get_unit_at(ex, cy)
+                if enemy_u and int(enemy_u.owner_id) != int(unit.owner_id):
+                    print(f">> [Dragón Menor] ¡Inflige 10 de daño directo a {enemy_u.name} en ({ex}, {cy})!")
+                    murio = enemy_u.take_damage(10, game_state, source="ability")
+                    if murio:
+                        if enemy_u.rarity == "Excelencia":
+                            game_state.excelenciaactive -= 1
+                        game_state.board.remove_unit(ex, cy)
             
             if target_x != cx:
                 occupant = game_state.board.get_unit_at(target_x, cy)
@@ -1570,22 +1630,24 @@ class AbilityManager:
                         game_state.board.move_unit(target_x, cy, new_occ_x, cy)
                         print(f">> [Dragón] ¡Empujó a {occupant.name} a ({new_occ_x}, {cy})!")
                     
-                    # 2. Si no hay espacio, colisión y daño por aplastamiento
+                    # 2. Si no hay espacio, intentar desplazar a una casilla adyacente en su columna
                     else:
-                        print(f">> [Dragón] ¡Aplastó a {occupant.name} contra el límite!")
-                        murio = occupant.take_damage(10, game_state)
-                        
-                        if murio:
-                            game_state.board.remove_unit(target_x, cy)
-                        else:
-                            # 🛡️ BLOQUEO: Si sobrevivió, la casilla sigue ocupada. El Dragón frena.
+                        moved = False
+                        for dy in (-1, 1):
+                            ny = cy + dy
+                            if game_state.board.is_within_bounds(target_x, ny) and not game_state.board.is_occupied(target_x, ny):
+                                game_state.board.move_unit(target_x, cy, target_x, ny)
+                                print(f">> [Dragón] ¡Desplazó a {occupant.name} a ({target_x}, {ny})!")
+                                moved = True
+                                break
+                        if not moved:
                             se_puede_mover = False
-                            print(f">> [Dragón] {occupant.name} resistió el impacto y bloqueó el avance.")
+                            print(f">> [Dragón] {occupant.name} no pudo ser desplazado y bloqueó el avance.")
                 
                 # 3. Solo avanza si la casilla destino está vacía
                 if se_puede_mover:
                     game_state.board.move_unit(cx, cy, target_x, cy)
-                    print(">> [Dragón] ¡Se abalanzó a la fila opuesta!")
+                    print(f">> [Dragón] ¡Se abalanzó al extremo opuesto de la fila ({target_x}, {cy})!")
 
     @staticmethod
     def _gandan_on_death(unit, game_state):
@@ -1611,14 +1673,17 @@ class AbilityManager:
                 if '3_nai' in str(getattr(u, 'groups', '')).lower():
                     has_3nai = True
                     
-        heal_amt = 7 if has_3nai else 5
+        heal_amt = 5
         for u in allies:
-            u.health = min(u.max_health, u.health + heal_amt)
-            print(f">> [Tren] {u.name} se curó {heal_amt} PV.")
-            if game_state.current_player_id == 0:
+            healed = u.heal(heal_amt, game_state)
+            print(f">> [Tren] {u.name} se curó {healed} PV.")
+            if '3_nai' in str(getattr(u, 'groups', '')).lower() or int(u.id) in (22, 106):
+                u.temporary_buffs.append({"type": "attack", "amount": 1, "duration": 1})
+                print(f">> [Tren] {u.name} (3_NAI) gana además +1 de Ataque este turno.")
+            if game_state.current_player_id == 0 and healed > 0:
                 try:
                     from src.domain.mission_manager import MissionManager
-                    MissionManager.track_heal(0, heal_amt, getattr(u, 'groups', ''))
+                    MissionManager.track_heal(0, healed, getattr(u, 'groups', ''))
                 except Exception:
                     pass
         return True
@@ -1692,10 +1757,16 @@ class AbilityManager:
         return True
 
     @staticmethod
-    def _axel_on_damage_receaved(unit, game_state):
-        # Gana +1 de daño al recibir daño lol
+    def _axel_on_damage_receaved(unit, game_state, source="attack"):
+        if source != "attack":
+            return
+        cur_bonus = getattr(unit, 'axel_bonus_count', 0)
+        if cur_bonus >= 4:
+            print(f">> [Habilidad Axel]: {unit.name} ya alcanzó el máximo de +4 de Ataque.")
+            return
         unit.attack += 1
-        print(f">> [Habilidad Axel]: {unit.name} ha ganado +1 de daño (recibió daño).")
+        unit.axel_bonus_count = cur_bonus + 1
+        print(f">> [Habilidad Axel]: {unit.name} ha ganado +1 de daño permanente ({unit.axel_bonus_count}/4).")
 
     @staticmethod
     def _spell_82_effect(card, target, game_state):
@@ -1736,31 +1807,25 @@ class AbilityManager:
 
     # --- CONTRAATAQUE: Ariana & Camila (89) ---
     @staticmethod
-    def _ariana_camila_counter(unit, damage, game_state):
-        counter_dmg = max(1, damage // 2)
-        attacker = getattr(game_state, 'current_attacker', None)
-        if attacker and attacker.owner_id != unit.owner_id and attacker.health > 0:
-            print(f">> [Ariana & Camila] ¡Contraataque! Devuelve {counter_dmg} de daño a {attacker.name}!")
-            if attacker.take_damage(counter_dmg, game_state):
-                print(f">> ¡{attacker.name} ha sido derrotado por el contraataque!")
-                game_state.board.remove_unit(attacker.pos_x, attacker.pos_y)
+    def _ariana_camila_counter(unit, damage, game_state, source="attack", attacker=None):
+        if source != "attack" or damage <= 0:
             return
-        # Fallback si no está registrado current_attacker
-        for y in range(game_state.board.height):
-            for x in range(game_state.board.width):
-                att = game_state.board.get_unit_at(x, y)
-                if att and att.owner_id != unit.owner_id and getattr(att, 'has_attacked', False):
-                    print(f">> [Ariana & Camila] ¡Contraataque! Devuelve {counter_dmg} de daño a {att.name}!")
-                    if att.take_damage(counter_dmg, game_state):
-                        print(f">> ¡{att.name} ha sido derrotado por el contraataque!")
-                        game_state.board.remove_unit(x, y)
-                    return
+        counter_dmg = int(damage * 35 // 100)
+        if counter_dmg <= 0:
+            return
+        target_attacker = attacker or getattr(game_state, 'current_attacker', None)
+        if target_attacker and target_attacker.owner_id != unit.owner_id and target_attacker.health > 0:
+            print(f">> [Ariana & Camila] ¡Contraataque! Devuelve {counter_dmg} de daño (35% de {damage}) a {target_attacker.name}!")
+            if target_attacker.take_damage(counter_dmg, game_state, source="counter"):
+                print(f">> ¡{target_attacker.name} ha sido derrotado por el contraataque!")
+                game_state.board.remove_unit(target_attacker.pos_x, target_attacker.pos_y)
+            return
 
     # --- IARA METRALLETA (96) ---
     @staticmethod
     def _iara_metralleta_on_turn_start(unit, game_state):
-        unit.attack = max(0, unit.attack + 3)
-        print(f">> [Iara Metralleta] ¡{unit.name} gana +3 de daño este turno!")
+        unit.attack = max(0, unit.attack + 2)
+        print(f">> [Iara Metralleta] ¡{unit.name} gana +2 de daño este turno!")
 
     @staticmethod
     def _iara_metralleta_on_attack(unit, game_state):
@@ -1835,17 +1900,18 @@ class AbilityManager:
     # --- RICARDO WONKA (102) ---
     @staticmethod
     def _ricardo_wonka_on_activate(unit, game_state):
-        player = game_state.players[unit.owner_id]
-        if player.current_energy < 1:
-            print(">> [Ricardo Wonka] Energía insuficiente (necesitas 1).")
+        if getattr(unit, 'ability_used_this_turn', False):
+            print(">> [Ricardo Wonka] Ya has usado la habilidad este turno.")
             return
-        player.current_energy -= 1
+        player = game_state.players[unit.owner_id]
         if getattr(player, 'cant_heal_turns', 0) == 0:
-            unit.health = min(unit.max_health, unit.health + 3)
-            print(f">> [Ricardo Wonka] ¡Se curó 3 PV! (Vida: {unit.health}/{unit.max_health})")
+            healed = unit.heal(4, game_state)
+            print(f">> [Ricardo Wonka] ¡Se curó {healed} PV! (Vida: {unit.health}/{unit.max_health})")
         else:
             print(">> [Ricardo Wonka] No puede curarse (efecto anti-curación activo).")
+        unit.attack += 1
         unit.ability_used_this_turn = True
+        print(f">> [Ricardo Wonka] ¡Gana +1 de Ataque permanentemente! (ATK: {unit.attack})")
 
     # --- HELEN CIENTÍFICA (103) ---
     @staticmethod
@@ -1887,8 +1953,11 @@ class AbilityManager:
 
     @staticmethod
     def _ami_reina_on_evolve(unit, game_state):
-        # Evolución de Amira Presidenta: Después de atacar, +2 daño a todos (en lugar de +1)
-        print(f">> [Evolución Ami Reina] ¡Su ataque ahora otorga +2 Daño a todos los aliados!")
+        # Evolución de Ami (Presidenta): Al entrar evolucionando, robas 1 carta.
+        # Antes de declarar un ataque, todos los aliados ganan +1 de Ataque (gestionado en game_state.py).
+        player = game_state.players[unit.owner_id]
+        game_state.draw_card(player)
+        print(f">> [Evolución Ami Reina] ¡Robas 1 carta! Antes de atacar, todos los aliados ganan +1 de Ataque.")
 
     @staticmethod
     def _ale_alianza_on_evolve(unit, game_state):
@@ -1899,7 +1968,10 @@ class AbilityManager:
                     adj.groups = (str(adj.groups) + ", Alianza Azulada").strip(", ")
                 adj.max_health += 2
                 adj.heal(2, game_state)
-                print(f">> [Evolución Ale Alianza] ¡{adj.name} transformó su etiqueta a 'Alianza Azulada' y ganó +2 Vida Máxima!")
+                print(f">> [Evolución Ale Alianza] ¡{adj.name} añadió la etiqueta 'Alianza Azulada' y ganó +2 Vida Máxima!")
+        player = game_state.players[unit.owner_id]
+        game_state.draw_card(player)
+        print(f">> [Evolución Ale Alianza] ¡Robas 1 carta!")
 
     @staticmethod
     def _dante_fuerza_estelar_on_evolve(unit, game_state):
@@ -1914,11 +1986,6 @@ class AbilityManager:
             if adj and adj.owner_id == unit.owner_id and adj.health < adj.max_health:
                 adj.health = min(adj.max_health, adj.health + 2)
                 print(f">> [Ami Reina] ¡{adj.name} recuperó 2 PV al atacar! (Vida: {adj.health})")
-        # If evolved, +2 damage to all allies
-        if getattr(unit, 'evolution', False):
-            for u in game_state.board.get_all_units(unit.owner_id):
-                u.temporary_buffs.append({"type": "attack", "amount": 2, "duration": 1})
-            print(f">> [Ami Reina Evolucionada] ¡Todos los aliados ganan +2 Daño este turno!")
 
     # --- MARGARITA & HELEN LIENZOS (110) ON ATTACK ---
     @staticmethod
@@ -1926,8 +1993,8 @@ class AbilityManager:
         for u in game_state.board.get_all_units(unit.owner_id):
             tags = str(getattr(u, 'groups', '')).lower()
             if ('artista' in tags or 'literatura' in tags) and u.health < u.max_health:
-                u.health = min(u.max_health, u.health + 3)
-                print(f">> [Margarita & Helen Lienzos] ¡{u.name} recuperó 3 PV!")
+                u.health = min(u.max_health, u.health + 2)
+                print(f">> [Margarita & Helen Lienzos] ¡{u.name} recuperó 2 PV!")
 
     # --- HECHIZO 113: Armadura Esponja ---
     @staticmethod
@@ -1990,7 +2057,7 @@ class AbilityManager:
                     from src.infrastructure.loaders.card_loader import CardLoader
                     caporal = CardLoader.get_card_stats_by_id(117)
                     caporal.owner_id = unit.owner_id
-                    caporal.health = min(caporal.max_health, combined_hp)
+                    caporal.health = min(caporal.max_health, combined_hp + 4)
                     caporal.fuse_cooldown = 1
                     caporal.has_moved = True
                     caporal.has_attacked = True
@@ -1998,10 +2065,7 @@ class AbilityManager:
                     game_state.board.remove_unit(nx, ny)
                     game_state.board.remove_unit(unit.pos_x, unit.pos_y)
                     game_state.board.set_unit_at(unit.pos_x, unit.pos_y, caporal)
-                    # Curación de base
-                    player = game_state.players[unit.owner_id]
-                    player.health = min(80, player.health + 4)
-                    print(f">> [Caporal] ¡Reunidos! Vida combinada: {caporal.health}. Base curada +4 PV.")
+                    print(f">> [Caporal] ¡Reunidos! Vida combinada + 4 PV de curación: {caporal.health}/{caporal.max_health}.")
                     return
             print(">> [Caporal] No hay otra mitad adyacente para reunirse.")
 
@@ -2019,9 +2083,16 @@ class AbilityManager:
             target_unit = game_state.board.get_unit_at(*target)
             if target_unit and target_unit.owner_id == game_state.current_player_id:
                 tags = str(getattr(target_unit, 'groups', '')).lower()
-                if 'fuerzas especiales valenzuela' in tags or 'tecnológico' in tags or 'tecnologico' in tags:
-                    target_unit.temporary_buffs.append({"type": "attack", "amount": 4, "duration": 1})
-                    print(f">> [Sesión de Manicure] ¡{target_unit.name} también gana +4 de Ataque este turno!")
+                if 'jackpots' in tags or 'tecnológico' in tags or 'tecnologico' in tags or int(target_unit.id) in (22, 106):
+                    target_unit.temporary_buffs.append({"type": "attack", "amount": 5, "duration": 1})
+                    print(f">> [Sesión de Manicure] ¡{target_unit.name} también gana +5 de Ataque este turno!")
+        jackpot_count = sum(
+            1 for u in game_state.board.get_all_units(game_state.current_player_id)
+            if 'jackpots' in str(getattr(u, 'groups', '')).lower() or int(u.id) in (22, 106)
+        )
+        if jackpot_count >= 2:
+            game_state.draw_card(player)
+            print(f">> [Sesión de Manicure] ¡Controlas {jackpot_count} unidades Jackpots! Robas 1 carta.")
         return True
 
     # --- HECHIZO 122: El Nuevo Testamento Mini ---
@@ -2063,16 +2134,13 @@ class AbilityManager:
         player.bonus_energy_next_turn = getattr(player, 'bonus_energy_next_turn', 0) + 2
         print(f">> [Escuadrón Conejo] ¡Generarás +2 de Energía en tu siguiente turno!")
         
-        has_required_ally = False
-        for u in game_state.board.get_all_units(game_state.current_player_id):
-            uid = int(getattr(u, 'id', -1))
-            uname = getattr(u, 'name', '').lower()
-            if uid in (22, 106, 23, 24, 30, 117, 119) or any(name in uname for name in ('rin', 'tammy', 'josefa')):
-                has_required_ally = True
-                break
+        has_required_ally = any(
+            'placeholder' in str(getattr(u, 'groups', '')).lower() or int(getattr(u, 'id', -1)) in (22, 106)
+            for u in game_state.board.get_all_units(game_state.current_player_id)
+        )
         if has_required_ally:
             game_state.draw_card(player)
-            print(f">> [Escuadrón Conejo] ¡Controlas a Rin, Tammy o Josefa! Has robado 1 carta.")
+            print(f">> [Escuadrón Conejo] ¡Controlas un aliado PlaceHolder! Has robado 1 carta.")
         return True
 
     # --- HECHIZO 125: Competencia Internacional ---
@@ -2103,8 +2171,11 @@ class AbilityManager:
         new_unit.health = new_unit.max_health
         new_unit.has_moved = getattr(target_unit, 'has_moved', False)
         new_unit.has_attacked = getattr(target_unit, 'has_attacked', False)
+        if int(new_id) == 126:
+            new_unit.has_shield = True
         game_state.board.set_unit_at(tx, ty, new_unit)
-        print(f">> [Competencia Internacional] ¡{target_unit.name} ha sido transformado en {new_unit.name} con PV completos ({new_unit.health}/{new_unit.max_health})!")
+        game_state.draw_card(game_state.players[game_state.current_player_id])
+        print(f">> [Competencia Internacional] ¡{target_unit.name} ha sido transformado en {new_unit.name} con PV completos ({new_unit.health}/{new_unit.max_health}) y robas 1 carta!")
         return True
 
     # --- HECHIZO 137: Prueba del Libro Complementario ---
@@ -2122,7 +2193,7 @@ class AbilityManager:
                       for u in game_state.board.get_all_units(game_state.current_player_id))
         
         for e in selected_enemies:
-            e.immobile_turns = max(getattr(e, 'immobile_turns', 0), 1)
+            e.immobile_turns = max(getattr(e, 'immobile_turns', 0), 2)
             print(f">> [Prueba del Libro Complementario] {e.name} ha sido inmovilizado por 1 turno.")
             if has_lit:
                 e.temporary_buffs.append({"type": "attack", "amount": -2, "duration": 1})
@@ -2209,12 +2280,12 @@ class AbilityManager:
         healed_count = 0
         for u in allies:
             tags = str(getattr(u, 'groups', '')).lower()
-            if 'mish-b' in tags or 'mish' in tags or int(u.id) in (22, 106):
+            if 'mish-neo' in tags or 'mish' in tags or int(u.id) in (22, 106):
                 healed = u.heal(3, game_state)
                 healed_count += 1
                 print(f">> [Curis Graciosos] Restaura {healed} PV a {u.name} (Vida: {u.health}/{u.max_health}).")
         if healed_count == 0:
-            print(">> [Curis Graciosos] No controlas unidades Mish-B o Mish en el tablero.")
+            print(">> [Curis Graciosos] No controlas unidades Mish-Neo o Mish en el tablero.")
         return True
 
     # --- HECHIZO 142: Carta de Comunismo ---
@@ -2225,52 +2296,44 @@ class AbilityManager:
         mish_count = 0
         for u in allies:
             tags = str(getattr(u, 'groups', '')).lower()
-            if 'mish-a' in tags or 'mish' in tags or int(u.id) in (22, 106):
+            if 'mish-og' in tags or 'mish' in tags or int(u.id) in (22, 106):
                 mish_count += 1
         
-        cards_to_draw = mish_count // 2
-        print(f">> [Carta de Comunismo] Controlas {mish_count} unidades Mish-A / Mish en el campo.")
+        cards_to_draw = min(3, mish_count // 2)
+        print(f">> [Carta de Comunismo] Controlas {mish_count} unidades Mish-OG / Mish en el campo.")
         if cards_to_draw > 0:
             for _ in range(cards_to_draw):
                 game_state.draw_card(player)
             print(f">> [Carta de Comunismo] ¡Has robado {cards_to_draw} carta(s)!")
         else:
-            print(">> [Carta de Comunismo] No controlas suficientes unidades Mish-A / Mish (mínimo 2) para robar cartas.")
+            print(">> [Carta de Comunismo] No controlas suficientes unidades Mish-OG / Mish (mínimo 2) para robar cartas.")
         return True
 
     # --- HECHIZO 146: Duelo de Katanas ---
     @staticmethod
     def _spell_146_effect(card, target, game_state):
         player_id = game_state.current_player_id
-        allies = game_state.board.get_all_units(player_id)
         enemy_id = 1 - player_id
+        allies = game_state.board.get_all_units(player_id)
         enemies = game_state.board.get_all_units(enemy_id)
 
-        if not enemies:
-            print(">> [Duelo de Katanas] No hay enemigos en el tablero.")
+        if len(allies) < 2 or not enemies:
+            print(">> [Duelo de Katanas] Necesitas al menos 2 aliados y 1 enemigo en el tablero.")
             return False
 
-        # Identificar aliados FEV y PlaceHolder distintos
-        def is_fev(u):
+        def is_ph_or_jackpot(u):
             tags = str(getattr(u, 'groups', '')).lower()
-            return 'fuerzas especiales valenzuela' in tags or int(u.id) in (22, 106)
+            return 'placeholder' in tags or 'jackpots' in tags or int(u.id) in (22, 106)
 
-        def is_placeholder(u):
-            tags = str(getattr(u, 'groups', '')).lower()
-            return 'placeholder' in tags or int(u.id) in (22, 106)
-
-        fev_allies = [u for u in allies if is_fev(u)]
-        ph_allies = [u for u in allies if is_placeholder(u)]
-
-        if not fev_allies or not ph_allies:
-            print(">> [Duelo de Katanas] Necesitas controlar al menos un aliado FEV y un aliado PlaceHolder.")
+        if not any(is_ph_or_jackpot(u) for u in allies):
+            print(">> [Duelo de Katanas] Al menos una unidad aliada debe ser PlaceHolder o Jackpots.")
             return False
 
-        # Determinar objetivo enemigo
+        # Determinar objetivo enemigo y pareja aliada opcional
         target_enemy = None
+        forced_allies = None
         if isinstance(target, tuple) and len(target) == 2:
-            tx, ty = target
-            u_at_target = game_state.board.get_unit_at(tx, ty)
+            u_at_target = game_state.board.get_unit_at(*target)
             if u_at_target and u_at_target.owner_id == enemy_id:
                 target_enemy = u_at_target
         elif isinstance(target, dict):
@@ -2279,43 +2342,43 @@ class AbilityManager:
                 u_at_target = game_state.board.get_unit_at(*epos)
                 if u_at_target and u_at_target.owner_id == enemy_id:
                     target_enemy = u_at_target
+            apos = target.get('allies')
+            if isinstance(apos, (list, tuple)) and len(apos) == 2:
+                u1 = game_state.board.get_unit_at(*apos[0])
+                u2 = game_state.board.get_unit_at(*apos[1])
+                if u1 and u2 and u1 is not u2 and u1.owner_id == player_id and u2.owner_id == player_id:
+                    forced_allies = (u1, u2)
 
-        # Buscar mejor combinación de (fev, ph, enemy)
-        best_combo = None
         candidate_enemies = [target_enemy] if target_enemy else enemies
+        best_combo = None
 
         for e in candidate_enemies:
             ex, ey = e.pos_x, e.pos_y
-            for fev in fev_allies:
-                range_fev = game_state.get_effective_stats(fev)["range_atk"]
-                dist_fev = abs(fev.pos_x - ex) + abs(fev.pos_y - ey)
-                if dist_fev > range_fev:
+            pairs = [forced_allies] if forced_allies else [
+                (allies[i], allies[j]) for i in range(len(allies)) for j in range(i + 1, len(allies))
+            ]
+            for a1, a2 in pairs:
+                if not (is_ph_or_jackpot(a1) or is_ph_or_jackpot(a2)):
                     continue
-                for ph in ph_allies:
-                    if ph is fev:
-                        continue
-                    range_ph = game_state.get_effective_stats(ph)["range_atk"]
-                    dist_ph = abs(ph.pos_x - ex) + abs(ph.pos_y - ey)
-                    if dist_ph <= range_ph:
-                        atk_total = (game_state.get_effective_stats(fev)["attack"] +
-                                     game_state.get_effective_stats(ph)["attack"])
-                        if best_combo is None or atk_total > best_combo[0]:
-                            best_combo = (atk_total, fev, ph, e)
+                d1 = abs(a1.pos_x - ex) + abs(a1.pos_y - ey)
+                d2 = abs(a2.pos_x - ex) + abs(a2.pos_y - ey)
+                if d1 <= 2 or d2 <= 2:
+                    atk_total = (game_state.get_effective_stats(a1)["attack"] +
+                                 game_state.get_effective_stats(a2)["attack"])
+                    if best_combo is None or atk_total > best_combo[0]:
+                        best_combo = (atk_total, a1, a2, e)
 
         if not best_combo:
-            if target_enemy:
-                print(f">> [Duelo de Katanas] {target_enemy.name} no se encuentra dentro del rango simultáneo de un aliado FEV y otro PlaceHolder.")
-            else:
-                print(">> [Duelo de Katanas] No hay ninguna unidad enemiga dentro del rango simultáneo de tus aliados FEV y PlaceHolder.")
+            print(">> [Duelo de Katanas] No hay pareja aliada válida (con PlaceHolder/Jackpots) a ≤ 2 casillas de un enemigo.")
             return False
 
-        total_damage, chosen_fev, chosen_ph, chosen_enemy = best_combo
-        atk_fev = game_state.get_effective_stats(chosen_fev)["attack"]
-        atk_ph = game_state.get_effective_stats(chosen_ph)["attack"]
+        total_damage, chosen_a1, chosen_a2, chosen_enemy = best_combo
+        atk_1 = game_state.get_effective_stats(chosen_a1)["attack"]
+        atk_2 = game_state.get_effective_stats(chosen_a2)["attack"]
 
-        print(f">> [Duelo de Katanas] ¡{chosen_fev.name} ({atk_fev} ATK) y {chosen_ph.name} ({atk_ph} ATK) ejecutan un golpe coordinado sobre {chosen_enemy.name}!")
-        murio = chosen_enemy.take_damage(total_damage, game_state)
-        print(f">> [Duelo de Katanas] {chosen_enemy.name} recibió {total_damage} de daño directo.")
+        print(f">> [Duelo de Katanas] ¡{chosen_a1.name} ({atk_1} ATK) y {chosen_a2.name} ({atk_2} ATK) ejecutan un golpe coordinado sobre {chosen_enemy.name}!")
+        murio = chosen_enemy.take_damage(total_damage, game_state, source="spell")
+        print(f">> [Duelo de Katanas] {chosen_enemy.name} recibió {total_damage} de daño no-ataque.")
 
         if murio:
             print(f">>> ¡{chosen_enemy.name} ha sido derrotado! <<<")
@@ -2337,8 +2400,11 @@ class AbilityManager:
             is_ph = 'placeholder' in tags or int(u.id) in (22, 106)
             heal_amt = 4 if is_ph else 2
             healed = u.heal(heal_amt, game_state)
-            tag_info = " (PlaceHolder)" if is_ph else ""
-            print(f">> [Kiosco Clandestino] {u.name}{tag_info} restaura {healed} PV (Vida: {u.health}/{u.max_health}).")
+            if is_ph:
+                u.temporary_buffs.append({"type": "attack", "amount": 2, "duration": 1})
+                print(f">> [Kiosco Clandestino] {u.name} (PlaceHolder) restaura {healed} PV y gana +2 de Ataque este turno.")
+            else:
+                print(f">> [Kiosco Clandestino] {u.name} restaura {healed} PV (Vida: {u.health}/{u.max_health}).")
         return True
 
     # --- HECHIZO 148: Regreso Inesperado ---
@@ -2384,21 +2450,21 @@ class AbilityManager:
                 print(">> [NicoNicoNi] Debes seleccionar una unidad aliada.")
                 return False
             tags = str(getattr(u, 'groups', '')).lower()
-            if not ('mish-a' in tags or 'mish' in tags or int(u.id) in (22, 106)):
-                print(f">> [!] {u.name} no pertenece al grupo Mish-A o Mish.")
+            if not ('mish-og' in tags or 'mish' in tags or int(u.id) in (22, 106)):
+                print(f">> [!] {u.name} no pertenece al grupo Mish-OG o Mish.")
                 return False
             target_unit = u
         else:
             allies = game_state.board.get_all_units(player_id)
-            mish_allies = [u for u in allies if 'mish-a' in str(getattr(u, 'groups', '')).lower() or 'mish' in str(getattr(u, 'groups', '')).lower() or int(u.id) in (22, 106)]
+            mish_allies = [u for u in allies if 'mish-og' in str(getattr(u, 'groups', '')).lower() or 'mish' in str(getattr(u, 'groups', '')).lower() or int(u.id) in (22, 106)]
             if not mish_allies:
-                print(">> [NicoNicoNi] No controlas unidades Mish-A o Mish en el tablero.")
+                print(">> [NicoNicoNi] No controlas unidades Mish-OG o Mish en el tablero.")
                 return False
             target_unit = mish_allies[0]
 
-        target_unit.temporary_buffs.append({"type": "attack", "amount": 6, "duration": 1})
+        target_unit.temporary_buffs.append({"type": "attack", "amount": 4, "duration": 1})
         eff_atk = game_state.get_effective_stats(target_unit)["attack"]
-        print(f">> [NicoNicoNi] ¡{target_unit.name} recibe +6 de daño (Ataque) por 1 turno! (Ataque efectivo: {eff_atk})")
+        print(f">> [NicoNicoNi] ¡{target_unit.name} recibe +4 de daño (Ataque) por 1 turno! (Ataque efectivo: {eff_atk})")
         return True
 
     # --- UNIDAD 171: Sabch (Jazz-guitar) ---
@@ -2417,46 +2483,46 @@ class AbilityManager:
             unit.sabch_mode = 'ataque'
             # Remover aura de soporte
             unit.static_abilities = [ab for ab in getattr(unit, 'static_abilities', [])
-                                     if not (ab.get('type') == 'buff_tag_attack' and ab.get('tag') == ["sucesores", "fuerzas especiales valenzuela"])]
+                                     if not (ab.get('type') == 'buff_tag_attack' and ab.get('tag') == ["sucesores", "jackpots", "tecnológico", "tecnologico"])]
             unit.range_atk += 1
             unit.attack += 4
             unit.ability_used_this_turn = True
             eff_stats = game_state.get_effective_stats(unit)
             print(f">> [Sabch] ¡Cambió a modalidad ATAQUE! (+1 Rango, +4 Daño -> Rango: {eff_stats['range_atk']}, Ataque: {eff_stats['attack']})")
         else:
-            # Cambiar a modalidad Soporte: Da +1 de daño a todas las unidades Sucesores y Fuerzas Especiales Valenzuela
+            # Cambiar a modalidad Soporte: Da +1 de daño a todas las unidades Sucesores, Jackpots y Tecnológico
             unit.sabch_mode = 'soporte'
             unit.range_atk = max(1, unit.range_atk - 1)
             unit.attack = max(1, unit.attack - 4)
             # Reincorporar aura de soporte si no está
-            has_aura = any(ab.get('type') == 'buff_tag_attack' and ab.get('tag') == ["sucesores", "fuerzas especiales valenzuela"]
+            has_aura = any(ab.get('type') == 'buff_tag_attack' and ab.get('tag') == ["sucesores", "jackpots", "tecnológico", "tecnologico"]
                            for ab in getattr(unit, 'static_abilities', []))
             if not has_aura:
                 unit.static_abilities.append({
                     "type": "buff_tag_attack",
-                    "tag": ["sucesores", "fuerzas especiales valenzuela"],
+                    "tag": ["sucesores", "jackpots", "tecnológico", "tecnologico"],
                     "amount": 1
                 })
             unit.ability_used_this_turn = True
             eff_stats = game_state.get_effective_stats(unit)
-            print(f">> [Sabch] ¡Cambió a modalidad SOPORTE! (Otorga +1 de Ataque a unidades Sucesores y Fuerzas Especiales Valenzuela. Rango: {eff_stats['range_atk']}, Ataque: {eff_stats['attack']})")
+            print(f">> [Sabch] ¡Cambió a modalidad SOPORTE! (Otorga +1 de Ataque a unidades Sucesores, Jackpots y Tecnológico. Rango: {eff_stats['range_atk']}, Ataque: {eff_stats['attack']})")
 
         return True
 
-    # --- UNIDAD 152: Ami (Pesadillas) ---
+# --- UNIDAD 152: Ami (Pesadillas) ---
     @staticmethod
     def _ami_pesadillas_on_enter(unit, game_state):
         if getattr(unit, 'is_clone', False):
             return
         ox, oy = unit.pos_x, unit.pos_y
-        sym_x = (game_state.board.width - 1) - ox
-        sym_y = oy
+        sym_x = ox
+        sym_y = (game_state.board.height - 1) - oy
         if not game_state.board.is_within_bounds(sym_x, sym_y):
             return
         if game_state.board.is_occupied(sym_x, sym_y):
             occupant = game_state.board.get_unit_at(sym_x, sym_y)
-            print(f">> [Ami Pesadillas] ¡Casilla simétrica ({sym_x}, {sym_y}) ocupada por {occupant.name}! El clon explota e inflige 4 de daño.")
-            occupant.take_damage(4, game_state, source="clon_explosion")
+            print(f">> [Ami Pesadillas] ¡Casilla simétrica ({sym_x}, {sym_y}) ocupada por {occupant.name}! El clon explota e inflige 5 de daño.")
+            occupant.take_damage(5, game_state, source="clon_explosion")
         else:
             import copy
             clone = copy.deepcopy(unit)
@@ -2466,7 +2532,7 @@ class AbilityManager:
             clone.pos_y = sym_y
             game_state.board.set_unit_at(sym_x, sym_y, clone)
             print(f">> [Ami Pesadillas] ¡Crea un clon de {unit.name} en la casilla simétrica ({sym_x}, {sym_y})!")
-
+            
     # --- UNIDAD 153: Isa (Vaca) ---
     @staticmethod
     def _isa_vaca_on_activate(unit, game_state):
@@ -2495,7 +2561,7 @@ class AbilityManager:
         player = game_state.players[unit.owner_id]
         gorro_idx = -1
         for idx, c in enumerate(player.deck):
-            if c.name == "Gorro Soviético" or int(c.id) == 47:
+            if c.name == "Gorro Soviético" or int(c.id) == 82:
                 gorro_idx = idx
                 break
         if gorro_idx != -1 and len(player.hand) < 10:
@@ -2519,13 +2585,14 @@ class AbilityManager:
                 print(">> [Pintacaritas] No hay aliados disponibles.")
                 return False
             target_unit = allies[0]
-        target_unit.temporary_buffs.append({"type": "attack", "amount": 1, "duration": 1})
+        target_unit.temporary_buffs.append({"type": "attack", "amount": 2, "duration": 1})
         tags = str(getattr(target_unit, 'groups', '')).lower()
         if 'placeholder' in tags or int(target_unit.id) in (22, 106):
             target_unit.temporary_buffs.append({"type": "speed", "amount": 1, "duration": 1})
-            print(f">> [Pintacaritas] ¡{target_unit.name} (PlaceHolder) gana +1 de Ataque y +1 de Velocidad este turno!")
+            game_state.draw_card(game_state.players[player_id])
+            print(f">> [Pintacaritas] ¡{target_unit.name} (PlaceHolder) gana +2 de Ataque, +1 de Velocidad este turno y robas 1 carta!")
         else:
-            print(f">> [Pintacaritas] ¡{target_unit.name} gana +1 de Ataque este turno!")
+            print(f">> [Pintacaritas] ¡{target_unit.name} gana +2 de Ataque este turno!")
         return True
 
     # --- UNIDAD 157: Dante (Destacado Académico) ---
@@ -2536,11 +2603,11 @@ class AbilityManager:
         for ally in allies:
             tags = str(getattr(ally, 'groups', '')).lower()
             is_ph = 'placeholder' in tags or int(ally.id) in (22, 106)
-            if 'mish-a' in tags or 'deportistas' in tags or is_ph:
-                ally.attack += 2
+            if 'mish-og' in tags or 'deportistas' in tags or is_ph:
+                ally.attack += 1
             if 'derma-patch' in tags or 'dermapatch' in tags or '3_nai' in tags or is_ph:
                 ally.heal(6, game_state)
-            if 'fuerzas especiales valenzuela' in tags or 'literatura' in tags or is_ph:
+            if 'jackpots' in tags or 'literatura' in tags or is_ph:
                 eff_r = game_state.get_effective_stats(ally)["range_atk"]
                 if eff_r < 2:
                     ally.temporary_buffs.append({"type": "range_atk", "amount": 1, "duration": 1})
@@ -2548,7 +2615,7 @@ class AbilityManager:
                 eff_s = game_state.get_effective_stats(ally)["speed"]
                 if eff_s < 3:
                     ally.temporary_buffs.append({"type": "speed", "amount": 1, "duration": 1})
-            if 'mish-b' in tags or 'tecnológico' in tags or 'tecnologico' in tags or is_ph:
+            if 'mish-neo' in tags or 'tecnológico' in tags or 'tecnologico' in tags or is_ph:
                 ally.max_health += 3
                 ally.health += 3
             if is_ph or 'nuevo' in tags:
@@ -2606,8 +2673,8 @@ class AbilityManager:
                     u = game_state.board.get_unit_at(nx, ny)
                     if u and u.owner_id == enemy_id:
                         u.take_damage(3, game_state, source="spell")
-                        u.wet_turns = 3
-                        print(f">> [Cooler Mojado] {u.name} recibe 3 de daño y queda Mojado por 3 turnos.")
+                        u.wet_turns = 2
+                        print(f">> [Cooler Mojado] {u.name} recibe 3 de daño y queda Mojado por 2 turnos.")
         return True
 
     # --- HECHIZO 164: Banquete ---
@@ -2615,11 +2682,18 @@ class AbilityManager:
     def _spell_164_effect(card, target, game_state):
         player_id = game_state.current_player_id
         allies = game_state.board.get_all_units(player_id)
+        suc_count = 0
         for ally in allies:
             tags = str(getattr(ally, 'groups', '')).lower()
-            heal_amt = 7 if ('sucesores' in tags or int(ally.id) in (22, 106)) else 5
+            is_suc = ('sucesores' in tags or int(ally.id) in (22, 106))
+            if is_suc:
+                suc_count += 1
+            heal_amt = 7 if is_suc else 5
             healed = ally.heal(heal_amt, game_state)
             print(f">> [Banquete] {ally.name} restaura {healed} PV (Vida: {ally.health}/{ally.max_health}).")
+        if suc_count >= 2:
+            game_state.draw_card(game_state.players[player_id])
+            print(f">> [Banquete] ¡Controlas {suc_count} unidades Sucesores! Robas 1 carta.")
         return True
 
     # --- UNIDAD 165: Alex ---
@@ -2676,3 +2750,97 @@ class AbilityManager:
             ally.max_health += 3
             ally.health += 3
         print(f">> [Isidora] ¡Todas las unidades aliadas obtienen +3 PV de Vida Máxima! (Total aliados afectados: {len(allies)})")
+
+    # --- UNIDAD 176: Ariana & Margarita (Teatrales) ---
+    @staticmethod
+    def _ariana_margarita_on_activate(unit, game_state):
+        if getattr(unit, 'zona_foco_used_this_turn', False):
+            print(">> [Ariana & Margarita] Ya proyectaste una Zona Foco este turno.")
+            return False
+        if getattr(unit, 'ability_used_this_turn', False):
+            print(">> [Ariana & Margarita] Ya usaste la habilidad activa este turno.")
+            return False
+        game_state.pending_ability = {
+            'ability': 'zona_foco_select',
+            'source_coords': (unit.pos_x, unit.pos_y)
+        }
+        print(">> [Ariana & Margarita - Zona Foco] Selecciona una casilla a alcance 2 (Manhattan) para proyectar la Zona Foco.")
+        return True
+
+    # --- HECHIZO 178: Zapato Perdido ---
+    @staticmethod
+    def _spell_178_effect(card, target, game_state):
+        if isinstance(target, list):
+            target = tuple(target)
+        if not isinstance(target, tuple) or len(target) < 2:
+            print(">> [Zapato Perdido] Debes seleccionar una casilla válida.")
+            return False
+        tx, ty = target
+        target_unit = game_state.board.get_unit_at(tx, ty)
+        if not target_unit:
+            print(">> [Zapato Perdido] No hay unidad en esa casilla.")
+            return False
+        if int(target_unit.owner_id) == int(game_state.current_player_id):
+            print(">> [Zapato Perdido] Solo puede apuntar a unidades enemigas (sin fuego amigo).")
+            return False
+        # 2 turnos reales del afectado bajo la convención actual (reset en ambos turnos)
+        target_unit.immobile_turns = max(getattr(target_unit, 'immobile_turns', 0), 4)
+        print(f">> [Zapato Perdido] ¡{target_unit.name} ha sido inmovilizado por 2 turnos!")
+        tags = str(getattr(target_unit, 'groups', '')).lower()
+        if 'tecnológico' in tags or 'tecnologico' in tags or int(target_unit.id) in (22, 106):
+            murio = target_unit.take_damage(6, game_state, source="spell")
+            print(f">> [Zapato Perdido] ¡Al ser Tecnológico, {target_unit.name} recibe 6 de daño!")
+            if murio:
+                if target_unit.rarity == "Excelencia":
+                    game_state.excelenciaactive -= 1
+                game_state.board.remove_unit(tx, ty)
+        return True
+
+    # --- UNIDAD 180: Dante & Isabella (Duales) ---
+    @staticmethod
+    def _apply_dante_isabella_mode(unit, new_mode, game_state):
+        mode_offsets = {
+            'base': (0, 0, 0),          # 9 ATK, 2 SPD, 1 RNG
+            'velocidad': (-2, 1, 0),    # 7 ATK, 3 SPD, 1 RNG
+            'rango': (0, -1, 1),        # 9 ATK, 1 SPD, 2 RNG
+        }
+        old_mode = getattr(unit, 'dual_mode', 'base')
+        if new_mode not in ('velocidad', 'rango'):
+            return False
+        if old_mode == new_mode:
+            return False
+        oa, os, orng = mode_offsets.get(old_mode, (0, 0, 0))
+        na, ns, nrng = mode_offsets[new_mode]
+        unit.attack = max(0, unit.attack - oa + na)
+        unit.speed = max(0, unit.speed - os + ns)
+        unit.range_atk = max(1, unit.range_atk - orng + nrng)
+        unit.dual_mode = new_mode
+        unit.ability_used_this_turn = True
+        eff = game_state.get_effective_stats(unit)
+        print(f">> [Dante & Isabella] ¡Cambiaron a modo {new_mode.upper()}! (ATK: {eff['attack']}, VEL: {eff['speed']}, RNG: {eff['range_atk']})")
+        return True
+
+    @staticmethod
+    def _dante_isabella_on_activate(unit, game_state, payload=None):
+        if getattr(unit, 'ability_used_this_turn', False):
+            print(">> [Dante & Isabella] Ya cambiaste de modalidad este turno.")
+            return False
+        if getattr(unit, 'immobile_turns', 0) > 0:
+            print(">> [Dante & Isabella] No pueden cambiar de modalidad mientras están inmovilizados.")
+            return False
+
+        requested_mode = payload.get('mode') if isinstance(payload, dict) else None
+        if requested_mode in ('velocidad', 'rango'):
+            return AbilityManager._apply_dante_isabella_mode(unit, requested_mode, game_state)
+
+        current_mode = getattr(unit, 'dual_mode', 'base')
+        if current_mode == 'base':
+            game_state.pending_ability = {
+                'ability': 'dante_isabella_mode',
+                'source_coords': (unit.pos_x, unit.pos_y)
+            }
+            print(">> [Dante & Isabella] Elige modalidad inicial: 'velocidad' (7 ATK / 3 VEL / 1 RNG) o 'rango' (9 ATK / 1 VEL / 2 RNG).")
+            return True
+
+        next_mode = 'rango' if current_mode == 'velocidad' else 'velocidad'
+        return AbilityManager._apply_dante_isabella_mode(unit, next_mode, game_state)

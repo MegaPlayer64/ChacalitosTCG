@@ -11,3 +11,4 @@ test_cards_136_149.py
 test_cards_generator.py
 src/data/user_profile.json
 src/data/backupprofile.json
+.agent/
