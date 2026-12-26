@@ -10,7 +10,8 @@ from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
 from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
-from kivy.metrics import sp
+from kivy.metrics import dp, sp
+from src.interfaces.widgets.card_widget import CardWidget
 
 from src.domain import unit
 from src.domain.action import Action, ActionType
@@ -21,20 +22,117 @@ from src.domain.player import Player
 from src.interfaces.widgets.card_art_widget import CardArtWidget
 
 
+def _extraer_card_id(obj):
+    raw_id = getattr(obj, 'id', getattr(obj, 'card_id', None))
+    if raw_id is None:
+        return None
+    try:
+        return int(raw_id)
+    except (TypeError, ValueError):
+        return raw_id
+
+
 # =========================================================
 # BOTÓN TÁCTIL CON DETECCIÓN DE MANTENER PRESIONADO (MOBILE)
 # =========================================================
+
+
 class BotonLargo(Button):
+    class _OverlayPasivo(BoxLayout):
+        def on_touch_down(self, touch):
+            return False
+
+        def on_touch_move(self, touch):
+            return False
+
+        def on_touch_up(self, touch):
+            return False
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._timer_largo = None
         self.fue_presion_larga = False
         self.callback_largo = None
 
+        # Contenedor horizontal interno para unidades en el tablero (solo visible si hay unidad)
+        self._box_unidad = self._OverlayPasivo(
+            orientation='horizontal',
+            padding=[dp(4), dp(3), dp(4), dp(3)],
+            spacing=dp(5),
+            opacity=0.0,
+        )
+
+        self._art_slot = BoxLayout(size_hint=(None, 1), width=dp(44))
+        self._art_widget = None
+
+        self._lbl_unidad = Label(
+            text="",
+            markup=True,
+            font_size='11sp',
+            halign='left',
+            valign='middle',
+            shorten=False,
+        )
+        self._lbl_unidad.bind(size=self._lbl_unidad.setter('text_size'))
+
+        self._box_unidad.add_widget(self._art_slot)
+        self._box_unidad.add_widget(self._lbl_unidad)
+        super().add_widget(self._box_unidad)
+
+        self.bind(pos=self._sync_overlay_geom, size=self._sync_overlay_geom)
+
+    def _sync_overlay_geom(self, *_args):
+        self._box_unidad.pos = self.pos
+        self._box_unidad.size = self.size
+        arte_w = max(dp(32), min(dp(64), self.width * 0.34))
+        self._art_slot.width = arte_w
+
+    def set_unidad_visual(self, unidad_obj=None, texto_stats="", card_id=None, border_rgba=None):
+        """Alterna entre celda vacía/foco y vista horizontal compacta con arte."""
+        if unidad_obj is None:
+            self._box_unidad.opacity = 0.0
+            self._art_slot.clear_widgets()
+            self._art_widget = None
+            self._lbl_unidad.text = ""
+            return
+
+        self.text = ""
+        self._box_unidad.opacity = 1.0
+        self._lbl_unidad.text = texto_stats
+
+        actual_cid = getattr(self._art_widget, 'card_id', None) if self._art_widget else None
+        if card_id is not None and actual_cid != card_id:
+            self._art_slot.clear_widgets()
+            try:
+                art = CardArtWidget(
+                    card_id=card_id,
+                    is_detail=False,
+                    size_hint=(1, 1),
+                )
+                self._art_slot.add_widget(art)
+                self._art_widget = art
+            except Exception:
+                self._art_slot.clear_widgets()
+                self._art_widget = None
+                self._art_slot.add_widget(
+                    Label(text=f"#{card_id}", font_size='10sp', color=(0.8, 0.85, 0.95, 1))
+                )
+        elif card_id is None:
+            self._art_slot.clear_widgets()
+            self._art_widget = None
+
+        if border_rgba and self._art_widget is not None:
+            apply_card_background(
+                self._art_widget,
+                bg_color=(0.08, 0.10, 0.15, 0.95),
+                border_color=border_rgba,
+                border_width=1.5,
+                radius=4,
+            )
+
     def on_touch_down(self, touch):
         if self.collide_point(*touch.pos):
             self.fue_presion_larga = False
-            # Inicia temporizador de 0.4 segundos para considerar "Mantener Presionado"
             self._timer_largo = Clock.schedule_once(self._ejecutar_presion_larga, 0.4)
         return super().on_touch_down(touch)
 
@@ -42,7 +140,6 @@ class BotonLargo(Button):
         if self._timer_largo:
             Clock.unschedule(self._timer_largo)
             self._timer_largo = None
-        # Si fue una presión larga, consumimos el evento para NO ejecutar el toque normal (tap)
         if self.fue_presion_larga:
             return True
         return super().on_touch_up(touch)
@@ -54,35 +151,69 @@ class BotonLargo(Button):
 
 
 # =========================================================
-# BOTÓN DE CARTA EN MANO CON ARTE Y PRESIÓN LARGA
+# BOTÓN DE CARTA EN MANO CON CardWidget COMPACTO Y ZOOM
 # =========================================================
 class BotonCartaMano(ButtonBehavior, BoxLayout):
+    DRAG_CANCEL_THRESHOLD = dp(12)
+
     def __init__(self, **kwargs):
         kwargs.setdefault('orientation', 'vertical')
-        kwargs.setdefault('padding', [4, 4, 4, 4])
-        kwargs.setdefault('spacing', 3)
+        kwargs.setdefault('padding', [2, 2, 2, 2])
+        kwargs.setdefault('spacing', 2)
         super().__init__(**kwargs)
         self._timer_largo = None
+        self._touch_start_pos = None
+        self._active_touch_uid = None
         self.fue_presion_larga = False
+        self.zoom_activo = False
         self.callback_largo = None
+        self.callback_zoom_cerrar = None
         self.indice_mano = 0
+        self.card_widget = None
 
-    def on_touch_down(self, touch):
-        if self.collide_point(*touch.pos):
-            self.fue_presion_larga = False
-            self._timer_largo = Clock.schedule_once(self._ejecutar_presion_larga, 0.4)
-        return super().on_touch_down(touch)
-
-    def on_touch_up(self, touch):
+    def _cancelar_timer(self):
         if self._timer_largo:
             Clock.unschedule(self._timer_largo)
             self._timer_largo = None
-        if self.fue_presion_larga:
-            return True
+
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos):
+            self._cancelar_timer()
+            self.fue_presion_larga = False
+            self.zoom_activo = False
+            self._touch_start_pos = touch.pos
+            self._active_touch_uid = touch.uid
+            if getattr(touch, 'button', None) == 'right':
+                self._ejecutar_presion_larga(0)
+                return True
+            self._timer_largo = Clock.schedule_once(self._ejecutar_presion_larga, 0.4)
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if touch.uid == self._active_touch_uid and self._touch_start_pos and self._timer_largo:
+            dx = touch.pos[0] - self._touch_start_pos[0]
+            dy = touch.pos[1] - self._touch_start_pos[1]
+            if (dx * dx + dy * dy) ** 0.5 > self.DRAG_CANCEL_THRESHOLD:
+                self._cancelar_timer()
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if touch.uid == self._active_touch_uid:
+            self._cancelar_timer()
+            self._active_touch_uid = None
+            self._touch_start_pos = None
+            if self.zoom_activo or self.fue_presion_larga:
+                self.zoom_activo = False
+                self.fue_presion_larga = False
+                if self.callback_zoom_cerrar:
+                    self.callback_zoom_cerrar()
+                return True
         return super().on_touch_up(touch)
 
-    def _ejecutar_presion_larga(self, dt):
+    def _ejecutar_presion_larga(self, _dt):
+        self._timer_largo = None
         self.fue_presion_larga = True
+        self.zoom_activo = True
         if self.callback_largo:
             self.callback_largo(self)
 
@@ -92,116 +223,84 @@ class BotonCartaMano(ButtonBehavior, BoxLayout):
 # =========================================================
 class ModalDetalleCartaJuego(ModalView):
     def __init__(self, objeto_carta_o_unidad, game_state=None, es_unidad_tablero=False, **kwargs):
-        super().__init__(size_hint=(0.8, 0.82), auto_dismiss=True, **kwargs)
+        super().__init__(size_hint=(0.68, 0.86), auto_dismiss=True, background_color=(0, 0, 0, 0.65), **kwargs)
 
         obj = objeto_carta_o_unidad
-        layout = BoxLayout(orientation='vertical', padding=15, spacing=8)
+        contenedor = BoxLayout(orientation='vertical', padding=10, spacing=8)
 
-        # 1. TIPO Y DATOS BASE
         is_unit = hasattr(obj, 'attack') or getattr(obj, 'card_type', '') == 'unit'
-        is_spell = getattr(obj, 'card_type', '') == 'spell'
         rareza = getattr(obj, 'rarity', getattr(obj, 'rareza', 'Común'))
         coste = getattr(obj, 'cost', getattr(obj, 'coste', 0))
+        cid = _extraer_card_id(obj)
 
-        color_tipo = "[color=bb88ff]" if is_spell else ("[color=88ffbb]" if not is_unit else "[color=88ccff]")
-
-        # Header
-        lbl_titulo = Label(
-            text=f"{color_tipo}[b]{obj.name.upper()}[/b][/color]\n[size=12sp]Coste: {coste}E | Rareza: {rareza}[/size]",
-            markup=True,
-            font_size='18sp',
-            size_hint_y=0.14,
-            halign='center',
-        )
-        layout.add_widget(lbl_titulo)
-
-        # Arte de la carta si tiene ID o card_id (Vista de Detalle Completa)
-        cid = getattr(obj, 'id', getattr(obj, 'card_id', None))
-        if cid is not None:
-            art_view = CardArtWidget(
-                card_id=cid,
-                is_detail=True,
-                size_hint=(None, None),
-                size=(150, 130),
-                pos_hint={'center_x': 0.5},
-            )
-            layout.add_widget(art_view)
-
-        # 2. ESTADÍSTICAS (Si es Unidad)
         if is_unit:
             if es_unidad_tablero and game_state:
                 stats_eff = game_state.get_effective_stats(obj)
                 atk = stats_eff["attack"]
                 spd = stats_eff["speed"]
                 rng = stats_eff["range_atk"]
-                hp_text = f"{obj.health}/{obj.max_health}"
+                hp_val = getattr(obj, 'health', getattr(obj, 'max_health', 0))
             else:
                 atk = getattr(obj, 'attack', 0)
                 spd = getattr(obj, 'speed', 0)
                 rng = getattr(obj, 'range_atk', 1)
-                hp_val = getattr(obj, 'health', getattr(obj, 'max_health', 0))
-                hp_text = f"{hp_val} HP"
-
-            lbl_stats = Label(
-                text=f"[color=ff5555][b]⚔️ ATK: {atk}[/b][/color]  |  [color=55ff55][b]❤️ {hp_text}[/b][/color]\n"
-                f"[color=55ffff][b]⚡ VEL: {spd}[/b][/color]  |  [color=ffff55][b]🎯 RNG: {rng}[/b][/color]",
-                markup=True,
-                font_size='15sp',
-                size_hint_y=0.18,
-                halign='center',
-            )
-            layout.add_widget(lbl_stats)
-
-            # Estado especial de inmovilizado
-            if es_unidad_tablero and getattr(obj, 'immobile_turns', 0) > 0:
-                layout.add_widget(
-                    Label(
-                        text=f"[color=00e5ff][b]🧊 Inmovilizado por {obj.immobile_turns} turno(s)[/b][/color]",
-                        markup=True,
-                        size_hint_y=0.1,
-                        font_size='13sp',
-                    )
-                )
-
-        # 3. GRUPOS / TAGS
-        grupos_raw = getattr(obj, 'groups', getattr(obj, 'grupos', ''))
-        if isinstance(grupos_raw, (list, tuple)):
-            tags_str = ", ".join(grupos_raw)
+                hp_val = getattr(obj, 'max_health', getattr(obj, 'health', 0))
         else:
-            tags_str = str(grupos_raw)
+            atk = spd = rng = hp_val = 0
 
-        if tags_str and tags_str != '-':
-            layout.add_widget(
+        grupos_raw = getattr(obj, 'groups', getattr(obj, 'grupos', ''))
+        tags_str = ", ".join(grupos_raw) if isinstance(grupos_raw, (list, tuple)) else str(grupos_raw or '')
+        desc = getattr(obj, 'description', getattr(obj, 'descripcion', 'Sin efecto especial.'))
+
+        try:
+            card_full = CardWidget(
+                card_id=cid if cid is not None else '',
+                name=getattr(obj, 'name', ''),
+                cost=coste,
+                rarity=rareza,
+                card_type=getattr(obj, 'card_type', 'unit' if is_unit else 'spell'),
+                hp=hp_val,
+                atk=atk,
+                spd=spd,
+                rng=rng,
+                groups=tags_str,
+                ability=desc,
+                mode="full",
+            )
+            contenedor.add_widget(card_full)
+        except Exception:
+            # Fallback compacto si CardWidget completo no admite algún campo
+            scroll = ScrollView(size_hint_y=0.88)
+            lbl = Label(
+                text=f"[b]{getattr(obj, 'name', 'Carta')}[/b]\n{desc}",
+                markup=True,
+                size_hint_y=None,
+            )
+            lbl.bind(texture_size=lambda inst, val: setattr(inst, 'height', val[1]))
+            scroll.add_widget(lbl)
+            contenedor.add_widget(scroll)
+
+        if es_unidad_tablero and getattr(obj, 'immobile_turns', 0) > 0:
+            contenedor.add_widget(
                 Label(
-                    text=f"[color=aaaaaa][i]Tags:[/i] {tags_str}[/color]",
+                    text=f"[color=00e5ff][b]🧊 Inmovilizado por {obj.immobile_turns} turno(s)[/b][/color]",
                     markup=True,
-                    size_hint_y=0.1,
-                    font_size='12sp',
+                    size_hint_y=None,
+                    height=dp(26),
+                    font_size='13sp',
                 )
             )
 
-        # 4. DESCRIPCIÓN / HABILIDAD
-        desc = getattr(obj, 'description', getattr(obj, 'descripcion', 'Sin efecto especial.'))
-        scroll_desc = ScrollView(size_hint_y=0.4)
-        lbl_desc = Label(
-            text=f"[i]{desc}[/i]",
-            markup=True,
-            font_size='13sp',
+        btn_close = Button(
+            text="CERRAR",
             size_hint_y=None,
-            halign='center',
-            valign='top',
+            height=dp(40),
+            background_color=(0.8, 0.2, 0.2, 1),
         )
-        lbl_desc.bind(width=lambda inst, val: setattr(inst, 'text_size', (val, None)))
-        lbl_desc.bind(texture_size=lambda inst, val: setattr(inst, 'height', val[1]))
-        scroll_desc.add_widget(lbl_desc)
-        layout.add_widget(scroll_desc)
-
-        # Botón Cerrar
-        btn_close = Button(text="CERRAR", size_hint_y=0.12, background_color=(0.8, 0.2, 0.2, 1))
         btn_close.bind(on_release=self.dismiss)
-        layout.add_widget(btn_close)
+        contenedor.add_widget(btn_close)
 
-        self.add_widget(layout)
+        self.add_widget(contenedor)
 
 
 # =========================================================
@@ -324,12 +423,12 @@ class PantallaJuego(Screen):
         self.tutorial_director = None
         self._finalizando_partida = False
         self._pendiente_fin_tutorial = None
+        self._zoom_modal = None
 
     # =========================================================================
     # MOTOR DE ANIMACIONES LEVES (FEEDBACK VISUAL SIN BLOQUEAR INPUT)
     # =========================================================================
     def _capturar_estado_visual(self) -> dict:
-        """Toma una foto ligera del tablero y jugadores antes de aplicar una acción."""
         if not self.game_state:
             return {}
 
@@ -357,24 +456,18 @@ class PantallaJuego(Screen):
         }
 
     def mostrar_banner_flotante(self, texto: str, color_fondo=(0.08, 0.12, 0.20, 0.92), duracion=1.25):
-        """Muestra un banner estilizado que aparece suavemente y se desvanece."""
         Animation.cancel_all(self.banner_aviso, 'opacity', 'pos_hint')
         self._banner_color.rgba = color_fondo
         self.banner_aviso.text = texto
         self.banner_aviso.opacity = 0.0
         self.banner_aviso.pos_hint = {'center_x': 0.5, 'top': 0.86}
 
-        anim_in = Animation(
-            opacity=1.0, pos_hint={'center_x': 0.5, 'top': 0.835}, duration=0.18, t='out_quad'
-        )
+        anim_in = Animation(opacity=1.0, pos_hint={'center_x': 0.5, 'top': 0.835}, duration=0.18, t='out_quad')
         anim_hold = Animation(opacity=1.0, duration=max(0.3, duracion - 0.45))
-        anim_out = Animation(
-            opacity=0.0, pos_hint={'center_x': 0.5, 'top': 0.82}, duration=0.27, t='in_quad'
-        )
+        anim_out = Animation(opacity=0.0, pos_hint={'center_x': 0.5, 'top': 0.82}, duration=0.27, t='in_quad')
         (anim_in + anim_hold + anim_out).start(self.banner_aviso)
 
     def _texto_flotante_en_widget(self, widget, texto: str, offset_y=0):
-        """Genera un número o etiqueta flotante (+HP, -DMG, ¡Invocado!) sobre un widget."""
         if not widget or not self.capa_efectos:
             return
 
@@ -398,7 +491,6 @@ class PantallaJuego(Screen):
         anim.start(lbl)
 
     def _animar_pulso_celda(self, coords, color_destello, duracion=0.48):
-        """Destella el color de una celda y vuelve suavemente a su color base."""
         btn = self.celdas_graficas.get(coords)
         if not btn:
             return
@@ -417,7 +509,6 @@ class PantallaJuego(Screen):
         anim.start(btn)
 
     def _animar_sacudida_widget(self, widget, intensidad=7):
-        """Sacudida horizontal leve para golpes o ataques recibidos."""
         if not widget:
             return
         Animation.cancel_all(widget, 'x')
@@ -431,7 +522,6 @@ class PantallaJuego(Screen):
         anim.start(widget)
 
     def _animar_cambio_turno(self):
-        """Anuncia el cambio de jugador con banner y pulso en los indicadores superiores."""
         if not self.game_state:
             return
 
@@ -456,18 +546,15 @@ class PantallaJuego(Screen):
         self._animar_sacudida_widget(lbl_activo, intensidad=4)
 
     def _reproducir_animaciones_diff(self, snap_antes: dict, accion: Action, carta_jugada=None):
-        """Compara el estado previo con el actual para disparar las animaciones correspondientes."""
         if not snap_antes or not self.game_state:
             return
 
-        # 1. Cambio de turno / jugador activo
         if self.game_state.current_player_id != snap_antes.get("current_player_id"):
             self._animar_cambio_turno()
 
         unidades_prev = snap_antes.get("unidades", {})
         unidades_actuales = {id(u): ((cx, cy), u) for (cx, cy), u in self.game_state.board.grid.items()}
 
-        # 2. Nuevas unidades invocadas en el tablero (despliegue, fusiones o fichas)
         for uid, (pos_nueva, u_obj) in unidades_actuales.items():
             if uid not in unidades_prev:
                 self._animar_pulso_celda(pos_nueva, (0.20, 0.95, 0.65, 1.0), duracion=0.55)
@@ -476,7 +563,6 @@ class PantallaJuego(Screen):
                     btn_dest, f"[color=69f0ae]✨ {getattr(u_obj, 'name', 'Unidad')}[/color]", offset_y=12
                 )
 
-        # 3. Movimientos y variaciones de HP (daño o curación) en unidades existentes
         for uid, prev_info in unidades_prev.items():
             if uid in unidades_actuales:
                 pos_nueva, u_obj = unidades_actuales[uid]
@@ -505,14 +591,12 @@ class PantallaJuego(Screen):
                         btn_celda, f"[color=69f0ae]+{delta_hp} HP[/color]", offset_y=6
                     )
             else:
-                # Unidad eliminada del tablero
                 pos_caida = prev_info["pos"]
                 self._animar_pulso_celda(pos_caida, (0.95, 0.15, 0.15, 1.0), duracion=0.55)
                 self._texto_flotante_en_widget(
                     self.celdas_graficas.get(pos_caida), "[color=ff5252]💥 ¡Derrotado![/color]", offset_y=8
                 )
 
-        # 4. Daño o curación directa a la Base (J1 / J2)
         p1_hp_ahora = getattr(self.game_state.players[0], "health", 80)
         p2_hp_ahora = getattr(self.game_state.players[1], "health", 80)
 
@@ -534,7 +618,6 @@ class PantallaJuego(Screen):
                 self.lbl_j2, f"[color={color_p2}]{signo}{diff_p2} HP Base[/color]", offset_y=-10
             )
 
-        # 5. Uso de Carta Truco (Spell) o Cambio de Entorno
         if accion.type == ActionType.PLAY_SPELL:
             target = accion.payload.get("target")
             if isinstance(target, tuple):
@@ -556,7 +639,6 @@ class PantallaJuego(Screen):
             )
             self._animar_sacudida_widget(self.lbl_entorno, intensidad=4)
 
-        # 6. Activación o resolución de habilidad de unidad
         if accion.type in (ActionType.ACTIVATE_ABILITY, ActionType.RESOLVE_ABILITY):
             coord_hab = accion.payload.get("target") or accion.payload.get("from")
             if isinstance(coord_hab, tuple):
@@ -592,7 +674,6 @@ class PantallaJuego(Screen):
         return exito
 
     def _completar_ciclo_visual(self):
-        """Actualiza la interfaz y ejecuta las animaciones pendientes de la última acción."""
         self.actualizar_interfaz_completa()
         pendiente = getattr(self, "_ultimo_snap_anim", None)
         if pendiente:
@@ -626,7 +707,6 @@ class PantallaJuego(Screen):
             print(f">> [!] Acción desconocida del oponente: {action_type_str}")
             return
 
-        # Capturar carta jugada antes de que salga de la mano del oponente
         carta_rival = None
         if action_type in (ActionType.PLAY_CARD, ActionType.PLAY_SPELL):
             idx_c = payload.get("card_index")
@@ -664,7 +744,6 @@ class PantallaJuego(Screen):
             duracion=2.5,
         )
 
-        # Si la partida seguía en curso, otorgar victoria por abandono al jugador local
         if self.game_state and getattr(self.manager, 'is_online_game', False):
             self.game_state.game_over = True
             local_role = getattr(self.manager, 'online_role', 0)
@@ -682,6 +761,11 @@ class PantallaJuego(Screen):
         jugador = self.game_state.get_current_player()
         unidad_en_celda = self.game_state.board.get_unit_at(x, y)
 
+        print(
+            f">> CLICK CELDA ({x}, {y}) | carta_idx={self.carta_seleccionada_index} "
+            f"| hand_len={len(jugador.hand)} | pending={getattr(self.game_state, 'pending_ability', None)}"
+        )
+
         if getattr(self.game_state, 'pending_ability', None):
             accion = Action(player_id=jugador.id, type=ActionType.RESOLVE_ABILITY, payload={'target': (x, y)})
             if self.aplicar_accion_y_notificar(accion):
@@ -693,6 +777,10 @@ class PantallaJuego(Screen):
             return
 
         if self.carta_seleccionada_index is not None:
+            if not (0 <= self.carta_seleccionada_index < len(jugador.hand)):
+                self.carta_seleccionada_index = None
+                return
+
             carta = jugador.hand[self.carta_seleccionada_index]
             is_spell = getattr(carta, 'card_type', 'unit').lower() == 'spell'
             tipo_accion = ActionType.PLAY_SPELL if is_spell else ActionType.PLAY_CARD
@@ -710,6 +798,11 @@ class PantallaJuego(Screen):
                 print(f">> [!] Invocación/Hechizo denegado en ({x}, {y})")
                 AudioManager().play_sfx("error2")
                 self._animar_sacudida_widget(instance, intensidad=5)
+                self.mostrar_banner_flotante(
+                    "[color=ff8a80]Casilla no válida para esa carta[/color]",
+                    color_fondo=(0.28, 0.08, 0.08, 0.92),
+                    duracion=1.0,
+                )
             return
 
         if self.unidad_seleccionada_coords:
@@ -720,19 +813,20 @@ class PantallaJuego(Screen):
                 self.actualizar_interfaz_completa()
                 return
 
-            elif unidad_en_celda and unidad_en_celda.owner_id != jugador.id:
+            if unidad_en_celda and unidad_en_celda.owner_id != jugador.id:
                 accion = Action(player_id=jugador.id, type=ActionType.ATTACK, payload={'from': origen, 'target': (x, y)})
                 if self.aplicar_accion_y_notificar(accion):
                     AudioManager().play_sfx("damage")
                 else:
+                    print(f">> [!] ATTACK denegado {origen} -> {(x, y)}")
                     AudioManager().play_sfx("error1")
                     self._animar_sacudida_widget(instance, intensidad=5)
-
             else:
                 accion = Action(player_id=jugador.id, type=ActionType.MOVE, payload={'from': origen, 'to': (x, y)})
                 if self.aplicar_accion_y_notificar(accion):
                     AudioManager().play_sfx("move")
                 else:
+                    print(f">> [!] MOVE denegado {origen} -> {(x, y)}")
                     AudioManager().play_sfx("error1")
                     self._animar_sacudida_widget(instance, intensidad=5)
 
@@ -776,42 +870,41 @@ class PantallaJuego(Screen):
             self.layout_mano.add_widget(Label(text="[Mano Vacía]"))
             return
 
+        jugador = self.game_state.get_current_player() if self.game_state else None
+        es_online = getattr(self.manager, 'is_online_game', False)
+        mi_rol = getattr(self.manager, 'online_role', None)
+        ocultar_mano = es_online and jugador and jugador.id != mi_rol
+
         for i, carta in enumerate(mano_jugador):
             rareza = carta.get('rareza', 'Común')
             tipo = carta.get('tipo', 'unit')
             card_id = carta.get('id', None)
 
-            color_tag = get_rarity_markup(rareza)
-            nombre_formateado = f"{color_tag}[b]{carta['nombre']}[/b][/color]"
-
-            if carta.get('descuento', False):
-                texto_carta = (
-                    f"{nombre_formateado}\n"
-                    f"Coste: [color=00ff88][b]{carta['coste']}E[/b][/color] "
-                    f"[color=888888]({carta['coste_original']}E)[/color]"
-                )
-            else:
-                texto_carta = f"{nombre_formateado}\nCoste: {carta['coste']}E"
-
             btn_carta = BotonCartaMano()
 
-            if card_id is not None and tipo != 'hidden':
-                art_view = CardArtWidget(card_id=card_id, size_hint_y=0.58)
-                btn_carta.add_widget(art_view)
-
-                lbl_texto = Label(
-                    text=texto_carta,
-                    markup=True,
-                    font_size='11sp',
-                    size_hint_y=0.42,
-                    halign='center',
-                    valign='middle',
+            if card_id is not None and tipo != 'hidden' and not ocultar_mano:
+                carta_obj = jugador.hand[i] if jugador and i < len(jugador.hand) else None
+                card_widget = CardWidget(
+                    card_id=card_id,
+                    name=carta.get('nombre', ''),
+                    cost=int(carta.get('coste', 0)) if str(carta.get('coste', '')).isdigit() else 0,
+                    rarity=rareza,
+                    card_type=tipo,
+                    hp=getattr(carta_obj, 'max_health', getattr(carta_obj, 'health', 0)) if carta_obj else 0,
+                    atk=getattr(carta_obj, 'attack', 0) if carta_obj else 0,
+                    spd=getattr(carta_obj, 'speed', 0) if carta_obj else 0,
+                    rng=getattr(carta_obj, 'range_atk', 1) if carta_obj else 1,
+                    groups=getattr(carta_obj, 'groups', '') if carta_obj else '',
+                    ability=getattr(carta_obj, 'description', '') if carta_obj else '',
+                    discounted=bool(carta.get('descuento', False)),
+                    original_cost=int(carta['coste_original']) if str(carta.get('coste_original', '')).isdigit() else -1,
+                    mode="compact",
                 )
-                lbl_texto.bind(size=lbl_texto.setter('text_size'))
-                btn_carta.add_widget(lbl_texto)
+                btn_carta.card_widget = card_widget
+                btn_carta.add_widget(card_widget)
             else:
                 lbl_texto = Label(
-                    text=texto_carta,
+                    text=f"[b]{carta.get('nombre', 'Dorso')}[/b]\nCoste: {carta.get('coste', '?')}E",
                     markup=True,
                     font_size='13sp',
                     size_hint_y=1,
@@ -820,12 +913,12 @@ class PantallaJuego(Screen):
                 )
                 lbl_texto.bind(size=lbl_texto.setter('text_size'))
                 btn_carta.add_widget(lbl_texto)
-
-            apply_card_theme(widget=btn_carta, rarity=rareza, card_type=tipo)
+                apply_card_theme(widget=btn_carta, rarity=rareza, card_type=tipo)
 
             btn_carta.indice_mano = i
             btn_carta.bind(on_release=self.seleccionar_carta)
             btn_carta.callback_largo = self.inspeccionar_carta_mano
+            btn_carta.callback_zoom_cerrar = self._cerrar_zoom_carta
             self.layout_mano.add_widget(btn_carta)
 
     def seleccionar_carta(self, instance):
@@ -838,21 +931,27 @@ class PantallaJuego(Screen):
         ya_seleccionada = self.carta_seleccionada_index == instance.indice_mano
 
         for btn in self.layout_mano.children:
-            if hasattr(btn, 'indice_mano') and btn.indice_mano < len(jugador.hand):
-                carta = jugador.hand[btn.indice_mano]
-                rareza = getattr(carta, 'rarity', getattr(carta, 'rareza', 'Común'))
-                tipo = getattr(carta, 'card_type', 'unit')
-                apply_card_theme(widget=btn, rarity=rareza, card_type=tipo)
+            if hasattr(btn, 'indice_mano'):
+                if getattr(btn, 'card_widget', None) is not None:
+                    btn.card_widget.is_selected = False
+                elif btn.indice_mano < len(jugador.hand):
+                    carta = jugador.hand[btn.indice_mano]
+                    rareza = getattr(carta, 'rarity', getattr(carta, 'rareza', 'Común'))
+                    tipo = getattr(carta, 'card_type', 'unit')
+                    apply_card_theme(widget=btn, rarity=rareza, card_type=tipo)
 
         if ya_seleccionada:
             self.carta_seleccionada_index = None
         else:
-            apply_card_theme(
-                widget=instance,
-                bg_color=(0.35, 0.28, 0.08, 0.95),
-                border_color=(0.96, 0.78, 0.22, 1.0),
-                border_width=2.5,
-            )
+            if getattr(instance, 'card_widget', None) is not None:
+                instance.card_widget.is_selected = True
+            else:
+                apply_card_theme(
+                    widget=instance,
+                    bg_color=(0.35, 0.28, 0.08, 0.95),
+                    border_color=(0.96, 0.78, 0.22, 1.0),
+                    border_width=2.5,
+                )
             self.carta_seleccionada_index = instance.indice_mano
 
     def actualizar_interfaz_completa(self):
@@ -909,6 +1008,7 @@ class PantallaJuego(Screen):
                 focus_map[pos] = max(focus_map.get(pos, 0), int(z.get('turns_remaining', 1)))
 
         for (cx, cy), btn in self.celdas_graficas.items():
+            btn.set_unidad_visual(None)
             if (cx, cy) in focus_map:
                 btn.text = f"[color=ffd54f]★ FOCO ({focus_map[(cx, cy)]}t)[/color]"
                 btn.background_color = (0.38, 0.30, 0.08, 1)
@@ -916,7 +1016,7 @@ class PantallaJuego(Screen):
                 btn.text = "."
                 btn.background_color = (0.15, 0.15, 0.15, 1)
 
-        # --- Redibujar Tropas (Con estadísticas efectivas y visualización de Buffs) ---
+        # --- Redibujar Tropas con retrato horizontal y estadísticas efectivas ---
         for (cx, cy), unit in self.game_state.board.grid.items():
             boton = self.celdas_graficas[(cx, cy)]
             boton.markup = True
@@ -926,29 +1026,21 @@ class PantallaJuego(Screen):
             spd_eff = stats_efectivas["speed"]
             rng_eff = stats_efectivas["range_atk"]
 
-            if atk_eff > unit.attack:
-                txt_atk = f"[color=00ff88][b]{atk_eff}[/b][/color]"
-            elif atk_eff < unit.attack:
-                txt_atk = f"[color=ff4444][b]{atk_eff}[/b][/color]"
-            else:
-                txt_atk = f"{atk_eff}"
-
-            if spd_eff > unit.speed:
-                txt_spd = f"[color=00ff88][b]{spd_eff}[/b][/color]"
-            elif spd_eff < unit.speed:
-                txt_spd = f"[color=ff4444][b]{spd_eff}[/b][/color]"
-            else:
-                txt_spd = f"{spd_eff}"
-
-            if rng_eff > unit.range_atk:
-                txt_rng = f"[color=00ff88][b]{rng_eff}[/b][/color]"
-            elif rng_eff < unit.range_atk:
-                txt_rng = f"[color=ff4444][b]{rng_eff}[/b][/color]"
-            else:
-                txt_rng = f"{rng_eff}"
+            txt_atk = (
+                f"[color=00ff88][b]{atk_eff}[/b][/color]" if atk_eff > unit.attack
+                else (f"[color=ff4444][b]{atk_eff}[/b][/color]" if atk_eff < unit.attack else f"{atk_eff}")
+            )
+            txt_spd = (
+                f"[color=00ff88][b]{spd_eff}[/b][/color]" if spd_eff > unit.speed
+                else (f"[color=ff4444][b]{spd_eff}[/b][/color]" if spd_eff < unit.speed else f"{spd_eff}")
+            )
+            txt_rng = (
+                f"[color=00ff88][b]{rng_eff}[/b][/color]" if rng_eff > unit.range_atk
+                else (f"[color=ff4444][b]{rng_eff}[/b][/color]" if rng_eff < unit.range_atk else f"{rng_eff}")
+            )
 
             if unit.immobile_turns > 0:
-                lbl_inmovil = f" | [color=00e5ff][b]Inmovil ({unit.immobile_turns})[/b][/color]"
+                lbl_inmovil = f" [color=00e5ff][b]Inm({unit.immobile_turns})[/b][/color]"
                 boton.background_color = (0.1, 0.3, 0.5, 1) if unit.owner_id == 0 else (0.5, 0.2, 0.3, 1)
             else:
                 lbl_inmovil = ""
@@ -963,12 +1055,19 @@ class PantallaJuego(Screen):
                 s_mode = getattr(unit, 'sabch_mode', 'soporte')
                 mode_badge = " [color=ffab91][ATQ][/color]" if s_mode == 'ataque' else " [color=a5d6a7][SOP][/color]"
 
-            focus_badge = f"\n[color=ffd54f]★ FOCO ({focus_map[(cx, cy)]}t)[/color]" if (cx, cy) in focus_map else ""
+            focus_badge = f"\n[color=ffd54f]★ FOCO({focus_map[(cx, cy)]}t)[/color]" if (cx, cy) in focus_map else ""
 
-            boton.text = (
-                f"{unit.name}{mode_badge}\n"
-                f"{txt_atk} Dmg | {unit.health}/{unit.max_health} Hp\n"
-                f"{txt_spd} Vel | {txt_rng} Rng{lbl_inmovil}{focus_badge}"
+            texto_celda = (
+                f"[b]{unit.name}[/b]{mode_badge}\n"
+                f"⚔️{txt_atk} ❤️{unit.health}/{unit.max_health}\n"
+                f"⚡{txt_spd} 🎯{txt_rng}{lbl_inmovil}{focus_badge}"
+            )
+            border_rgba = (0.35, 0.78, 1.0, 1.0) if unit.owner_id == 0 else (1.0, 0.42, 0.42, 1.0)
+            boton.set_unidad_visual(
+                unidad_obj=unit,
+                texto_stats=texto_celda,
+                card_id=_extraer_card_id(unit),
+                border_rgba=border_rgba,
             )
 
         if pending and pending.get('ability') == 'zona_foco_select':
@@ -993,10 +1092,8 @@ class PantallaJuego(Screen):
 
                     if distancia <= unidad_sel.range_atk and target_unit and target_unit.owner_id != jugador_actual.id:
                         btn.background_color = (0.9, 0.2, 0.2, 1)
-
                     elif distancia <= unidad_sel.speed and not target_unit:
                         btn.background_color = (0.2, 0.5, 0.9, 1)
-
                     elif distancia <= unidad_sel.range_atk and not target_unit:
                         btn.background_color = (0.5, 0.2, 0.5, 0.6)
 
@@ -1014,7 +1111,7 @@ class PantallaJuego(Screen):
                     "tipo": "hidden",
                     "rareza": "Común",
                 }
-                for c in jugador_actual.hand
+                for _ in jugador_actual.hand
             ]
         else:
             mano_formateada = []
@@ -1033,7 +1130,6 @@ class PantallaJuego(Screen):
                 )
 
         self.dibujar_mano(mano_formateada)
-
         self.btn_pasar_turno.disabled = not self.is_my_turn()
 
         if p1.health <= 0 or p2.health <= 0:
@@ -1089,7 +1185,6 @@ class PantallaJuego(Screen):
             def _crear_controller(tipo_string, p_id):
                 if 'LLM' in tipo_string:
                     from interfaces.controllers.llm_ai_controller import LLMAIController
-
                     print(f">> [IA SETUP] Inicializando LLMAIController (gemma2:2b) para Jugador {p_id + 1}")
                     return LLMAIController(player_id=p_id, model_name="gemma2:2b")
                 else:
@@ -1127,7 +1222,6 @@ class PantallaJuego(Screen):
         if not is_online and settings.get('mode') == 'arcade':
             stage_data = settings.get('stage_data', {})
             modifier = stage_data.get('modifier', 'none')
-
             if modifier == 'p2_extra_hp':
                 p2.health += 10
                 print(">> [ARCADE MOD] Jefe inicia con +10 de vida.")
@@ -1150,6 +1244,7 @@ class PantallaJuego(Screen):
         self._ia_fallos_consecutivos = 0
         self._finalizando_partida = False
         self._pendiente_fin_tutorial = None
+        self._zoom_modal = None
         self.tutorial_director = None
         self.tutorial_overlay.clear_all()
 
@@ -1237,7 +1332,6 @@ class PantallaJuego(Screen):
 
         accion = self.ai_controller.get_action(self.game_state)
 
-        # Capturar la carta que la IA va a jugar antes de que salga de su mano
         carta_ia = None
         if accion.type in (ActionType.PLAY_CARD, ActionType.PLAY_SPELL):
             idx_c = accion.payload.get("card_index")
@@ -1381,7 +1475,6 @@ class PantallaJuego(Screen):
 
         eventos_a_encolar = []
 
-        # 1. Daño recibido por unidades aliadas (owner_id == 0)
         unidades_prev = snap_antes.get("unidades", {})
         for (cx, cy), u in self.game_state.board.grid.items():
             if getattr(u, "owner_id", None) == 0 and id(u) in unidades_prev:
@@ -1395,7 +1488,6 @@ class PantallaJuego(Screen):
                         )
                     )
 
-        # 2. Acciones ejecutadas por el jugador local
         side_accion = "player" if int(accion.player_id) == 0 else "ai"
         if accion.type == ActionType.PLAY_CARD and carta_jugada is not None:
             cid = int(getattr(carta_jugada, "id", -1))
@@ -1448,7 +1540,6 @@ class PantallaJuego(Screen):
                 director.handle_event("on_active_ability_used", game_state=self.game_state, card_id=cid, side=side_accion)
             )
 
-        # 3. Cambio de turno
         if self.game_state.current_player_id != snap_antes.get("current_player_id") and not getattr(self.game_state, "game_over", False):
             side_nuevo = "player" if self.game_state.current_player_id == 0 else "ai"
             turn_num = getattr(self.game_state, "turn_number", getattr(self.game_state, "turn", 1))
@@ -1487,7 +1578,6 @@ class PantallaJuego(Screen):
             self._abrir_selector_modo_dante_isabella()
 
     def _abrir_selector_modo_dante_isabella(self):
-        """Muestra un selector para elegir el modo inicial de Dante & Isabella (180)."""
         modal = ModalView(size_hint=(0.62, 0.36), auto_dismiss=False)
         box = BoxLayout(orientation='vertical', padding=16, spacing=10)
         box.add_widget(
@@ -1537,7 +1627,6 @@ class PantallaJuego(Screen):
         modal.open()
 
     def inspeccionar_celda_tablero(self, instance):
-        """Abre inspección al mantener presionada una celda del tablero con tropa"""
         if not self.game_state:
             return
         x, y = instance.coordenadas
@@ -1549,19 +1638,49 @@ class PantallaJuego(Screen):
                 es_unidad_tablero=True,
             ).open()
 
+    def _cerrar_zoom_carta(self):
+        modal = getattr(self, '_zoom_modal', None)
+        self._zoom_modal = None
+        if modal is not None:
+            modal.dismiss()
+
     def inspeccionar_carta_mano(self, instance):
-        """Abre inspección al mantener presionada una carta de la mano"""
         if not self.game_state:
             return
         jugador = self.game_state.get_current_player()
         idx = getattr(instance, 'indice_mano', None)
-        if idx is not None and idx < len(jugador.hand):
-            carta_obj = jugador.hand[idx]
-            ModalDetalleCartaJuego(
-                objeto_carta_o_unidad=carta_obj,
-                game_state=self.game_state,
-                es_unidad_tablero=False,
-            ).open()
+        if idx is None or idx >= len(jugador.hand):
+            return
+
+        self._cerrar_zoom_carta()
+        carta_obj = jugador.hand[idx]
+        costo_eff, tiene_desc = jugador.calcular_costo_efectivo(carta_obj)
+
+        modal = ModalView(
+            size_hint=(0.68, 0.86),
+            auto_dismiss=True,
+            background_color=(0, 0, 0, 0.65),
+        )
+        zoom_card = CardWidget(
+            card_id=getattr(carta_obj, 'id', ''),
+            name=getattr(carta_obj, 'name', ''),
+            cost=costo_eff,
+            rarity=getattr(carta_obj, 'rarity', 'Común'),
+            card_type=getattr(carta_obj, 'card_type', 'unit'),
+            hp=getattr(carta_obj, 'max_health', getattr(carta_obj, 'health', 0)),
+            atk=getattr(carta_obj, 'attack', 0),
+            spd=getattr(carta_obj, 'speed', 0),
+            rng=getattr(carta_obj, 'range_atk', 1),
+            groups=getattr(carta_obj, 'groups', ''),
+            ability=getattr(carta_obj, 'description', ''),
+            discounted=tiene_desc,
+            original_cost=getattr(carta_obj, 'cost', -1),
+            mode="full",
+        )
+        modal.add_widget(zoom_card)
+        self._zoom_modal = modal
+        modal.bind(on_dismiss=lambda *_: setattr(self, '_zoom_modal', None))
+        modal.open()
 
     def reiniciar_partida(self, instance):
         self._ia_corriendo = False

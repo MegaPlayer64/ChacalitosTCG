@@ -13,5 +13,25 @@
     "zoom": 1.9,
     "offset_x": 0.0,
     "offset_y": -100.0
+  },
+  "2": {
+    "zoom": 2.0,
+    "offset_x": 0.0,
+    "offset_y": -80.0
+  },
+  "7": {
+    "zoom": 2.1,
+    "offset_x": 0.0,
+    "offset_y": -74.0
+  },
+  "8": {
+    "zoom": 2.25,
+    "offset_x": -5.0,
+    "offset_y": -66.0
+  },
+  "22": {
+    "zoom": 2.1,
+    "offset_x": 0.0,
+    "offset_y": -100.0
   }
 }

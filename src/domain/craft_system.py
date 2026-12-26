@@ -1,6 +1,6 @@
-import json
 import os
 from src.infrastructure.path_manager import PathManager
+
 
 class CraftSystem:
     COSTOS_FABRICACION = {
@@ -35,9 +35,9 @@ class CraftSystem:
             if not carta_obj:
                 return {"exito": False, "mensaje": f"Carta #{cid_int} no encontrada"}
 
-            rareza = getattr(carta_obj, "rarity", "Común")
-            tipo = getattr(carta_obj, "card_type", "unit")
-            if rareza in cls.RAREZAS_NO_FABRICABLES or tipo == "Ficha":
+            rareza = str(getattr(carta_obj, "rarity", "Común")).strip()
+            tipo = str(getattr(carta_obj, "card_type", "unit")).strip()
+            if rareza in cls.RAREZAS_NO_FABRICABLES or rareza.lower() == "ficha" or tipo.lower() == "ficha":
                 return {
                     "exito": False,
                     "mensaje": f"No se pueden fabricar cartas de tipo/rareza '{rareza}'.",
@@ -46,8 +46,7 @@ class CraftSystem:
             costo_unitario = cls.obtener_costo_fabricacion(rareza)
             costo_total = costo_unitario * cantidad
 
-            with open(ruta_perfil, "r", encoding="utf-8") as f:
-                perfil = json.load(f)
+            perfil = PathManager.load_json(ruta_perfil)
 
             perfil.setdefault("craft_essence", 0)
             inventario = dict(perfil.get("inventory", {}))
@@ -79,8 +78,8 @@ class CraftSystem:
             inventario[cid_str] = cantidad_actual + cantidad
             perfil["inventory"] = inventario
 
-            with open(ruta_perfil, "w", encoding="utf-8") as f:
-                json.dump(perfil, f, indent=2, ensure_ascii=False)
+            if not PathManager.save_profile_atomic(ruta_perfil, perfil):
+                return {"exito": False, "mensaje": "Error al guardar el perfil atómicamente."}
 
             return {
                 "exito": True,
@@ -92,8 +91,10 @@ class CraftSystem:
                 "mensaje": f"¡Fabricaste x{cantidad} {carta_obj.name} (-{costo_total} ✨)!",
             }
         except Exception as e:
-            print(f"[!] ERROR EN CRAFTSYSTEM (fabricar): {e}")
-            return {"exito": False, "mensaje": f"Error al fabricar: {e}"}
+            import traceback
+            print(f"[!] ERROR EN CRAFTSYSTEM (fabricar): {type(e).__name__}: {e}")
+            traceback.print_exc()
+            return {"exito": False, "mensaje": f"Error al fabricar: {type(e).__name__}: {e}"}
 
     @staticmethod
     def reciclar_excesos(ruta_perfil=None):
@@ -106,8 +107,7 @@ class CraftSystem:
             return {"exito": False, "mensaje": "Perfil no encontrado"}
 
         try:
-            with open(ruta_perfil, "r", encoding="utf-8") as f:
-                perfil = json.load(f)
+            perfil = PathManager.load_json(ruta_perfil)
 
             # Inicializar la clave de esencia si no existe
             if "craft_essence" not in perfil:
@@ -131,11 +131,15 @@ class CraftSystem:
                 if cantidad_int > 4:
                     exceso = cantidad_int - 4
                     carta_obj = CardLoader.get_card_stats_by_id(int(card_id_str))
-                    
+
                     if carta_obj:
-                        rareza = getattr(carta_obj, 'rarity', 'Común')
+                        rareza = str(getattr(carta_obj, 'rarity', 'Común')).strip()
+                        tipo = str(getattr(carta_obj, 'card_type', 'unit')).strip()
+                        if rareza.lower() == "ficha" or tipo.lower() == "ficha":
+                            inventario.pop(card_id_str, None)
+                            continue
                         valor = valores_esencia.get(rareza, 10)
-                        
+
                         esencia_ganada += (exceso * valor)
                         total_recicladas += exceso
                         inventario[card_id_str] = 4  # Ajustamos al tope de copias permitidas
@@ -144,13 +148,15 @@ class CraftSystem:
                 return {"exito": False, "mensaje": "No tienes cartas repetidas (más de 4 copias) para reciclar."}
 
             # ASIGNACIÓN DIRECTA Y ABSOLUTA AL DICCIONARIO PRINCIPAL
-            perfil["craft_essence"] += esencia_ganada
+            perfil["craft_essence"] = int(perfil.get("craft_essence", 0)) + esencia_ganada
+            currencies = perfil.setdefault("currencies", {})
+            currencies["essence"] = perfil["craft_essence"]
             perfil["inventory"] = inventario
 
-            # ESCRITURA FORZADA EN DISCO
-            with open(ruta_perfil, "w", encoding="utf-8") as f:
-                json.dump(perfil, f, indent=2, ensure_ascii=False)
-            
+            # ESCRITURA ATÓMICA EN DISCO
+            if not PathManager.save_profile_atomic(ruta_perfil, perfil):
+                return {"exito": False, "mensaje": "Error al guardar el perfil atómicamente."}
+
             print(f"[+] CraftSystem: JSON guardado exitosamente. Esencia actual: {perfil['craft_essence']}")
 
             return {

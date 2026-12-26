@@ -734,6 +734,7 @@ class AbilityManager:
             164: AbilityManager._spell_164_effect,
             168: AbilityManager._spell_168_effect,
             178: AbilityManager._spell_178_effect,
+            182: AbilityManager._spell_182_effect,
         }
         
         method = effect_methods.get(int(card.id))
@@ -2844,3 +2845,35 @@ class AbilityManager:
 
         next_mode = 'rango' if current_mode == 'velocidad' else 'velocidad'
         return AbilityManager._apply_dante_isabella_mode(unit, next_mode, game_state)
+
+    # --- HECHIZO 182: Cuerpo Falso ---
+    @staticmethod
+    def _spell_182_effect(card, target, game_state):
+        if isinstance(target, list):
+            target = tuple(target)
+        if not isinstance(target, tuple) or len(target) < 2:
+            print(">> [Cuerpo Falso] Debes seleccionar una casilla vacía válida.")
+            return False
+        tx, ty = target
+        if not game_state.board.is_within_bounds(tx, ty) or game_state.board.is_occupied(tx, ty):
+            print(">> [Cuerpo Falso] La casilla debe estar dentro del tablero y vacía.")
+            return False
+        from src.infrastructure.loaders.card_loader import CardLoader
+        ficha = CardLoader.get_card_stats_by_id(183)
+        ficha.owner_id = game_state.current_player_id
+        # Verificar si entra adyacente a un aliado Tecnológico
+        adj_tec = False
+        for nx, ny in game_state.board.get_neighbors(tx, ty):
+            adj = game_state.board.get_unit_at(nx, ny)
+            if adj and int(adj.owner_id) == int(ficha.owner_id):
+                tags = str(getattr(adj, 'groups', '')).lower()
+                if 'tecnológico' in tags or 'tecnologico' in tags or int(getattr(adj, 'id', -1)) in (22, 106):
+                    adj_tec = True
+                    break
+        if adj_tec:
+            ficha.max_health += 4
+            ficha.health += 4
+            print(f">> [Cuerpo Falso] ¡Entra adyacente a un aliado Tecnológico y gana +4 PV! (Vida: {ficha.health}/{ficha.max_health})")
+        game_state.board.set_unit_at(tx, ty, ficha)
+        print(f">> [Cuerpo Falso] ¡Ficha Cuerpo Falso invocada en ({tx}, {ty})!")
+        return True

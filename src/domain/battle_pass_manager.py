@@ -3,13 +3,14 @@ import os
 from datetime import datetime
 from src.infrastructure.path_manager import PathManager
 
+
 class BattlePassManager:
     def __init__(self, profile_path=None, season_config_path=None):
         self.profile_path = profile_path or PathManager.get_user_profile_path()
         self.season_config_path = season_config_path or PathManager.get_data_file_path("battle_pass_season.json")
-        self.profile_data = self._load_json(self.profile_path)
+        self.profile_data = PathManager.load_json(self.profile_path)
         self.all_seasons_config = self._load_json(self.season_config_path)
-        
+
         # Determinar la configuración de la temporada activa según el mes actual ("01" a "12")
         current_month = datetime.now().strftime("%m")
         if isinstance(self.all_seasons_config, dict) and current_month in self.all_seasons_config:
@@ -20,13 +21,13 @@ class BattlePassManager:
             self.season_config = next(iter(self.all_seasons_config.values()))
         else:
             self.season_config = {}
-        
+
         # Inicializar monedas y pase si no existen en el perfil
         coins = self.profile_data.setdefault("coins", 0)
         essence = self.profile_data.setdefault("craft_essence", self.profile_data.get("essence", 0))
         tickets = self.profile_data.setdefault("tickets", 0)
         self.profile_data.setdefault("currencies", {"coins": coins, "essence": essence, "tickets": tickets})
-        
+
         year_str = datetime.now().strftime("%Y")
         season_id = self.season_config.get("season_id", current_month)
         self.profile_data.setdefault("battle_pass", {
@@ -46,12 +47,8 @@ class BattlePassManager:
             return {}
 
     def _save_profile(self):
-        try:
-            os.makedirs(os.path.dirname(self.profile_path), exist_ok=True)
-            with open(self.profile_path, 'w', encoding='utf-8') as f:
-                json.dump(self.profile_data, f, indent=2, ensure_ascii=False)
-        except Exception as e:
-            print(f">> [!] Error al guardar perfil: {e}")
+        if not PathManager.save_profile_atomic(self.profile_path, self.profile_data):
+            print(f">> [!] Error al guardar perfil: {self.profile_path}")
 
     def check_monthly_reset(self):
         """Si cambia la temporada (ej: de 01-02 a 03), reinicia el pase de batalla."""
@@ -59,7 +56,7 @@ class BattlePassManager:
         season_id = self.season_config.get("season_id", datetime.now().strftime("%m"))
         expected_season_key = f"{year_str}-{season_id}"
         bp_data = self.profile_data.setdefault("battle_pass", {})
-        
+
         if bp_data.get("current_season") != expected_season_key:
             print(f">> [Battle Pass]: ¡Nueva temporada detectada ({expected_season_key})! Reiniciando pase...")
             bp_data["current_season"] = expected_season_key
@@ -133,7 +130,14 @@ class BattlePassManager:
             currencies["tickets"] = self.profile_data["tickets"]
         elif r_type == "card":
             card_id = str(reward.get("card_id", "1"))
-            inventory[card_id] = inventory.get(card_id, 0) + amount
+            from src.infrastructure.loaders.card_loader import CardLoader
+            carta_obj = CardLoader.get_card_stats_by_id(int(card_id))
+            rar = str(getattr(carta_obj, "rarity", "")).strip().lower() if carta_obj else ""
+            tipo = str(getattr(carta_obj, "card_type", "")).strip().lower() if carta_obj else ""
+            if rar == "ficha" or tipo == "ficha":
+                print(f">> [Battle Pass]: Ignorada recompensa de carta Ficha (#{card_id}).")
+            else:
+                inventory[card_id] = inventory.get(card_id, 0) + amount
 
         claimed_levels.append(level)
         self._save_profile()

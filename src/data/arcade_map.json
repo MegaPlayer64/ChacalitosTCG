@@ -49,7 +49,7 @@
         "ai_type": "IA Normal",
         "ai_deck": "src/data/premade_decks/arcade/dinosauriostime_deck.json",
         "reward": 55,
-        "desc": "Cuidado con dejar que Crisby robe cartas o los dinosaurios tomarán el patio."
+        "desc": "Cuidado con dejar que roben cartas o los dinosaurios tomarán el patio."
       }
     ]
   },
@@ -63,7 +63,7 @@
         "ai_type": "IA Normal",
         "ai_deck": "src/data/premade_decks/arcade/futboleros_rush_remaster.json",
         "reward": 70,
-        "desc": "¡Nos dieron tiempo libre! Cabezal de Tren y Futboleros ya armaron la pichanga."
+        "desc": "¡Nos dieron tiempo libre! Cabezal de Tren y Futboleros ya armaron el partido."
       },
       {
         "id": "p2_3nai_coreografia",
@@ -79,7 +79,7 @@
         "ai_type": "IA Difícil",
         "ai_deck": "src/data/premade_decks/arcade/dermapatch_avanzado_remaster.json",
         "reward": 80,
-        "desc": "Derma-patch activó la Sala STEAM y el modo Competencia Internacional."
+        "desc": "Derma-patch activó en Sala STEAM para las Competencias Internacionales."
       },
       {
         "id": "p2_halloween_night",
@@ -117,7 +117,7 @@
         "ai_type": "IA Difícil",
         "ai_deck": "src/data/premade_decks/arcade/gala_deck.json",
         "reward": 180,
-        "desc": "¡El gran acto final, prepara para un golpe artistico!"
+        "desc": "¡El gran acto final, prepara para el desafio terminal"
       },
       {
         "id": "p3_ultra_alianzas",
@@ -133,7 +133,7 @@
         "ai_type": "IA Difícil",
         "ai_deck": "src/data/premade_decks/arcade/septiembre_deck.json",
         "reward": 225,
-        "desc": "Diabladas, Caporal y una muralla cuerpo a cuerpo difícil de derribar."
+        "desc": "Diabladas, Caporal, el expectaculo esta por empezar."
       },
       {
         "id": "p3_quemadas_supremas",
@@ -145,19 +145,19 @@
       },
       {
         "id": "p3_dantemania",
-        "title": "IA Difícil",
-        "ai_type": "IA Pesadilla",
+        "title": "El ComanDante",
+        "ai_type": "IA Difícil",
         "ai_deck": "src/data/premade_decks/arcade/dantemania_deck.json",
         "reward": 275,
-        "desc": "Todas las facetas de Dante potenciándose a la vez hasta desbordar la mesa."
+        "desc": "Su gran mente brillante esta lista para todo los desafios"
       },
       {
         "id": "p3_crisbymania",
-        "title": "IA Difícil",
-        "ai_type": "IA Pesadilla",
+        "title": "El Proyectador Supremo",
+        "ai_type": "IA Difícil",
         "ai_deck": "src/data/premade_decks/arcade/crisbymania_deck.json",
         "reward": 300,
-        "desc": "El Casino abierto, robos infinitos y Crisby desatado a máxima velocidad."
+        "desc": "El Casino abierto, con su MP3 y Crisby a máxima potencia."
       }
     ]
   }

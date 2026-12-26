@@ -350,8 +350,56 @@ def test_new_cards_176_to_180():
     print("[OK] Cartas nuevas 176-180 verificadas al 100%.")
 
 
+def test_new_cards_181_to_183():
+    # --- 181 Yotnier (Ventilador) ---
+    gs, p0, p1 = make_gs()
+    yv = CardLoader.get_card_stats_by_id(181)
+    yv.owner_id = 0
+    yv.health = 10
+    yv.max_health = 22
+    gs.board.set_unit_at(0, 0, yv)
+    en = CardLoader.get_card_stats_by_id(2)
+    en.owner_id = 1
+    en.health = 5
+    en.max_health = 18
+    gs.board.set_unit_at(4, 0, en)
+    # Rival intenta curar 5 PV -> redirige ceil(5/2)=3 a Yotnier (10->13) y 2 al rival (5->7)
+    healed_en = en.heal(5, gs)
+    assert healed_en == 2 and en.health == 7
+    assert yv.health == 13
+    # Segunda curación en el mismo turno NO se redirige
+    healed_en2 = en.heal(4, gs)
+    assert healed_en2 == 4 and en.health == 11
+    assert yv.health == 13
+
+    # --- 182 Cuerpo Falso (spell) y 183 Cuerpo Falso (ficha) ---
+    gs, p0, p1 = make_gs()
+    tec = CardLoader.get_card_stats_by_id(5)  # Tecnológico
+    tec.owner_id = 0
+    gs.board.set_unit_at(1, 1, tec)
+    c182 = CardLoader.get_card_stats_by_id(182)
+    assert AbilityManager._spell_182_effect(c182, (1, 1), gs) is False  # ocupada
+    assert AbilityManager._spell_182_effect(c182, (1, 2), gs) is True   # adyacente a tec -> +4 PV
+    ficha = gs.board.get_unit_at(1, 2)
+    assert int(ficha.id) == 183 and ficha.health == 20 and ficha.max_health == 20
+    # No puede moverse ni atacar
+    assert not gs.validate_action(Action(ActionType.MOVE, 0, {'from': (1, 2), 'to': (2, 2)}))
+    atk_en = CardLoader.get_card_stats_by_id(2)
+    atk_en.owner_id = 1
+    atk_en.health = 18
+    gs.board.set_unit_at(2, 2, atk_en)
+    assert not gs.validate_action(Action(ActionType.ATTACK, 0, {'from': (1, 2), 'target': (2, 2)}))
+    # Rebote de 2 de daño al recibir ataque (1 vez por turno)
+    ficha.take_damage(5, gs, source="attack", attacker=atk_en)
+    assert ficha.health == 15 and atk_en.health == 16
+    ficha.take_damage(5, gs, source="attack", attacker=atk_en)
+    assert ficha.health == 10 and atk_en.health == 16  # no rebota segunda vez en el mismo turno
+    print("[OK] Cartas nuevas 181-183 verificadas al 100%.")
+
+
 if __name__ == "__main__":
     test_ast_all()
     test_tag_renames_and_reworks()
     test_new_cards_176_to_180()
+    test_new_cards_181_to_183()
     print("\n🎉 TODAS LAS PRUEBAS PASARON 🎉")

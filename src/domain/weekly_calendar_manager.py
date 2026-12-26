@@ -1,5 +1,4 @@
 import os
-import json
 import datetime
 from src.infrastructure.path_manager import PathManager
 
@@ -9,17 +8,17 @@ class WeeklyCalendarManager:
     Gestor del Calendario Semanal de Recompensas por inicio de sesión / paso de tiempo.
     
     Estructura de recompensas (Ciclo de 7 días):
-      - Día 1: 300 Monedas de Oro 🪙
-      - Día 2: 60 Esencia de Creación ✨
-      - Día 3: 1 Ticket de Invocación Gacha 🎟️
-      - Día 4: 600 Monedas de Oro 🪙
-      - Día 5: 120 Esencia de Creación ✨
-      - Día 6: 2 Tickets de Invocación Gacha 🎟️
-      - Día 7: ¡Carta N°99 Richi (Discurso)! 🎴 (+ 500 Monedas de Oro de bonificación)
+- Día 1: 300 Monedas de Oro 🪙
+- Día 2: 60 Esencia de Creación ✨
+- Día 3: 1 Ticket de Invocación Gacha 🎟️
+- Día 4: 600 Monedas de Oro 🪙
+- Día 5: 120 Esencia de Creación ✨
+- Día 6: 2 Tickets de Invocación Gacha 🎟️
+- Día 7: ¡Carta N°99 Richi (Discurso)! 🎴 (+ 500 Monedas de Oro de bonificación)
     
     Comportamiento con el paso del tiempo:
-      - Cada día calendario real (YYYY-MM-DD), el jugador puede reclamar el siguiente día disponible.
-      - Al completar el Día 7 y llegar un nuevo día, el calendario reinicia automáticamente su ciclo
+- Cada día calendario real (YYYY-MM-DD), el jugador puede reclamar el siguiente día disponible.
+- Al completar el Día 7 y llegar un nuevo día, el calendario reinicia automáticamente su ciclo
         (Ciclo 2, 3...) para que el jugador continúe acumulando recompensas cada semana.
     """
 
@@ -112,21 +111,16 @@ class WeeklyCalendarManager:
                 }
             }
         try:
-            with open(self.profile_path, "r", encoding="utf-8") as f:
-                return json.load(f)
+            return PathManager.load_json(self.profile_path)
         except Exception as e:
             print(f">> [WeeklyCalendarManager] Error al leer perfil ({self.profile_path}): {e}")
             return {}
 
     def _save_profile(self):
-        try:
-            os.makedirs(os.path.dirname(self.profile_path), exist_ok=True)
-            with open(self.profile_path, "w", encoding="utf-8") as f:
-                json.dump(self.profile_data, f, indent=2, ensure_ascii=False)
-            return True
-        except Exception as e:
-            print(f">> [WeeklyCalendarManager] Error al guardar perfil ({self.profile_path}): {e}")
+        if not PathManager.save_profile_atomic(self.profile_path, self.profile_data):
+            print(f">> [WeeklyCalendarManager] Error al guardar perfil ({self.profile_path})")
             return False
+        return True
 
     def _ensure_calendar_data(self):
         """Garantiza la presencia de las claves del calendario semanal e inicializa ciclos."""
@@ -281,4 +275,3 @@ class WeeklyCalendarManager:
             cal["claimed_days"] = []
             cal["last_claim_date"] = ""
         self._save_profile()
-

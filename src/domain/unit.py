@@ -58,6 +58,8 @@ class Unit(Card):
         self.naty_gallinita_hit_ids = set()
         self.axel_bonus_count = 0
         self.steam_first_turn_applied = False
+        self.ventilador_used_this_turn = False
+        self.rebound_used_this_turn = False
         # Buffs temporales (Hechizos y estados por turnos)
         self.temporary_buffs = []
         
@@ -184,13 +186,43 @@ class Unit(Card):
                 self, actual_damage, game_state, source=source, attacker=attacker
             )
 
+        # Carta 183: Cuerpo Falso - 2 de daño de rebote al recibir daño de ataque o Truco rival (1 vez por turno)
+        if (
+            game_state
+            and int(getattr(self, 'id', -1)) == 183
+            and actual_damage > 0
+            and source in ('attack', 'spell', 'truco')
+            and not getattr(self, 'rebound_used_this_turn', False)
+        ):
+            self.rebound_used_this_turn = True
+            target_enemy = None
+            if attacker is not None and getattr(attacker, 'owner_id', None) != getattr(self, 'owner_id', None) and getattr(attacker, 'health', 0) > 0:
+                target_enemy = attacker
+            else:
+                enemy_id = 1 - int(getattr(self, 'owner_id', 0))
+                enemies = [u for u in game_state.board.get_all_units(enemy_id) if u.health > 0]
+                if enemies:
+                    target_enemy = min(
+                        enemies,
+                        key=lambda u: abs(u.pos_x - self.pos_x) + abs(u.pos_y - self.pos_y),
+                    )
+            if target_enemy is not None:
+                print(f">> [Cuerpo Falso] ¡Rebota 2 de daño a {target_enemy.name}!")
+                died_reb = target_enemy.take_damage(2, game_state, source="rebound")
+                if died_reb:
+                    if getattr(target_enemy, 'rarity', '') == "Excelencia":
+                        game_state.excelenciaactive -= 1
+                    game_state.board.remove_unit(target_enemy.pos_x, target_enemy.pos_y)
+
         if self.health <= 0:
             AbilityManager.trigger_on_death(self, game_state)
             return True
         return False
 
-    def heal(self, amount: int, game_state=None) -> int:
+    def heal(self, amount: int, game_state=None, is_redirected_heal: bool = False) -> int:
         """Cura vida respetando efectos anti-curación y devuelve la cantidad efectivamente curada."""
+        if amount <= 0:
+            return 0
         if hasattr(self, 'temporary_buffs'):
             for buff in self.temporary_buffs:
                 if buff.get('type') == 'cant_heal' and buff.get('duration', 0) > 0:
@@ -201,6 +233,33 @@ class Unit(Card):
             if getattr(player, 'cant_heal_turns', 0) > 0:
                 print(f">> [!] {self.name} no puede curarse (efecto anti-curación del jugador).")
                 return 0
+            # Carta 181: Yotnier (Ventilador) - redirige 50% (redondeado hacia arriba) de la primera curación rival por turno
+            if not is_redirected_heal:
+                enemy_id = 1 - int(self.owner_id)
+                yotniers = [
+                    u for u in game_state.board.get_all_units(enemy_id)
+                    if int(getattr(u, 'id', -1)) == 181
+                    and u.health > 0
+                    and not getattr(u, 'ventilador_used_this_turn', False)
+                ]
+                if yotniers:
+                    import math
+                    yv = yotniers[0]
+                    yv.ventilador_used_this_turn = True
+                    redirect = math.ceil(amount / 2)
+                    amount -= redirect
+                    candidates = [
+                        u for u in game_state.board.get_all_units(enemy_id)
+                        if u.health > 0 and (
+                            u is yv
+                            or 'ex-estudiantes' in str(getattr(u, 'groups', '')).lower()
+                            or int(getattr(u, 'id', -1)) in (22, 106)
+                        )
+                    ]
+                    damaged_cands = [u for u in candidates if u.health < u.max_health]
+                    target_heal = min(damaged_cands, key=lambda u: u.health) if damaged_cands else yv
+                    healed_redir = target_heal.heal(redirect, game_state, is_redirected_heal=True)
+                    print(f">> [Yotnier Ventilador] ¡Redirige {redirect} PV de curación a {target_heal.name}! (Curado: {healed_redir})")
         old_hp = self.health
         self.health = min(self.max_health, self.health + amount)
         healed = self.health - old_hp
@@ -215,6 +274,8 @@ class Unit(Card):
         self.attacks_made = 0
         self.truco_buff_used_this_turn = False
         self.naty_gallinita_hit_ids = set()
+        self.ventilador_used_this_turn = False
+        self.rebound_used_this_turn = False
         if getattr(self, 'immobile_turns', 0) > 0:
             self.immobile_turns -= 1
         if is_owner and getattr(self, 'fuse_cooldown', 0) > 0:

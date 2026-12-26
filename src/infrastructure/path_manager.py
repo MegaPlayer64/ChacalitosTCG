@@ -10,11 +10,13 @@ import os
 import sys
 import shutil
 import json
+import threading
 
 
 class PathManager:
     _user_data_dir = None
     _asset_base_dir = None
+    _profile_lock = threading.RLock()
 
     @classmethod
     def get_asset_base_dir(cls) -> str:
@@ -294,6 +296,33 @@ class PathManager:
         except Exception as e:
             print(f">> [PathManager] Error al leer JSON ({file_path}): {e}")
             return {}
+
+    @classmethod
+    def save_profile_atomic(cls, file_path: str, data: dict) -> bool:
+        """
+        Guarda el perfil de usuario de forma atómica y thread-safe:
+        acquire RLock -> escribir a .tmp -> flush + fsync -> os.replace.
+        """
+        tmp_path = f"{file_path}.tmp"
+        with cls._profile_lock:
+            try:
+                parent_dir = os.path.dirname(os.path.abspath(file_path))
+                if parent_dir:
+                    os.makedirs(parent_dir, exist_ok=True)
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    json.dump(data, f, indent=2, ensure_ascii=False)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_path, file_path)
+                return True
+            except Exception as e:
+                print(f">> [PathManager] Error al guardar perfil atómicamente ({file_path}): {type(e).__name__}: {e}")
+                try:
+                    if os.path.exists(tmp_path):
+                        os.remove(tmp_path)
+                except OSError:
+                    pass
+                return False
 
     @classmethod
     def save_json(cls, file_path: str, data: dict) -> bool:

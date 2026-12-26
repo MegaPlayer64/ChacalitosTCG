@@ -57,7 +57,7 @@ ID,Nombre,CardType,Rareza,Coste,Vida,Ataque,Velocidad,Rango_ataque,Grupos,Descri
 56,Margarita (Vintage),unit,Especial,5,20,8,1,1,"Tralaleros, Artista, Danza","[Pasiva] Mientras esté en el tablero, todos los aliados Artista y Tralaleros ganan +1 de Ataque.",Estilos Clásicos
 57,Ami (Presidenta),unit,Épica,6,26,14,2,1,"3_NAI, Danza","[Pasiva] Mientras esté en el tablero, las demás unidades aliadas ganan +1 de Ataque.",Formalidad
 58,Dante (Economista),unit,Épica,3,11,9,1,1,"Jackpots, Mish-Neo, Artista, Músico, Tecnológico",[Pasiva] El primer Truco que juegues en cada turno cuesta 1 menos de energía (mínimo 1 de coste).,Formalidad
-59,Crisby (Airsoft),unit,Épica,4,19,9,1,2,"Mish-Neo, Nuevo","[Activa — Una vez por turno] Si hay una unidad enemiga adyacente, puedes inmovilizarla durante 1 turno. No puedes activar esta habilidad si Crisby se ha desplazado durante el turno actual.",Cartas Miscelanias
+59,Crisby (Airsoft),unit,Especial,4,19,9,1,2,"Mish-Neo, Nuevo","[Activa — Una vez por turno] Si hay una unidad enemiga adyacente, puedes inmovilizarla durante 1 turno. No puedes activar esta habilidad si Crisby se ha desplazado durante el turno actual.",Cartas Miscelanias
 60,Melsizis (DT),unit,Épica,5,24,14,1,1,"Jackpots, 3_NAI, Deportistas","[Pasiva] Mientras esté en el tablero, los aliados Jackpots ganan +1 de Ataque. Si hay al menos un Cabezal de Tren en juego, ganan además +1 de Velocidad.",SIMCE
 61,Chino (Quemadas),unit,Excelencia,9,21,15,3,2,"Cabezal de Tren, Futboleros","[Pasiva] La primera vez que sea atacado en cada turno rival, se desplaza a una casilla adyacente vacía y anula todo el daño recibido.",SIMCE
 62,Diego S.,unit,Común,2,9,5,1,1,"Mish-OG, Futboleros",[Pasiva] Gana +1 de Ataque por cada otra unidad con la etiqueta Mish-OG o Mish activa en el tablero (hasta un máximo de +4).,Cartas Iniciales Mish
@@ -191,7 +191,7 @@ ID,Nombre,CardType,Rareza,Coste,Vida,Ataque,Velocidad,Rango_ataque,Grupos,Descri
 167,Yotnier,unit,Especial,6,26,15,1,1,"Ex-estudiantes, Futboleros","[Al entrar] Todos los aliados Ex-estudiantes ganan +2 de Ataque este turno. Si hay un Entorno Ex-estudiantes activo, gana +1 de Velocidad este turno.",Cartas Iniciales Ex-estudiantes
 168,Licenciatura,spell,Excelencia,7,,,,,-,"[Efecto Instantáneo] Selecciona una unidad aliada: otorga +12 PV de Vida Máxima permanente, restaura 12 PV y elimina efectos de inmovilización o reducción de atributos.",Galas
 169,Tammy (Vestido Chino),unit,Especial,4,17,11,2,1,"PlaceHolder, Danza","[Pasiva] La primera vez en cada turno que juegues un Truco, gana +2 de Ataque durante este turno (si el Truco tiene la etiqueta PlaceHolder, gana además +1 de Velocidad este turno).",Alianzas III (2025)
-170,Capzy (Director de Coro),unit,Especial,5,21,12,1,1,"Cabezal de Tren, Músico","[Pasiva] Mientras esté en el tablero, los aliados Cabezal de Tren ganan +1 de Velocidad. Si hay al menos una unidad Jackpots en juego, ganan además +1 de Ataque.",Cartas iniciales CT
+170,Capzy (Director de Coro),unit,Especial,5,21,12,1,1,Cabezal de Tren,"[Pasiva] Mientras esté en el tablero, los aliados Cabezal de Tren ganan +1 de Velocidad. Si hay al menos una unidad Jackpots en juego, ganan además +1 de Ataque.",Cartas Miscelanias
 171,Sabch (Jazz-guitar),unit,Épica,5,24,10,1,2,"Jackpots, Sucesores, Músico, Tecnológico","[Activa] Intercambia entre 2 modalidades.
 Ataque: Adquiere +1 de Rango y +4 de Ataque.
 Soporte: Otorga +1 de Ataque a todas las unidades Sucesores, Jackpots y Tecnológico.",Galas
@@ -205,10 +205,13 @@ Soporte: Otorga +1 de Ataque a todas las unidades Sucesores, Jackpots y Tecnoló
 176,Ariana & Margarita (Teatrales),unit,Excelencia,7,25,11,1,1,"Tralaleros, Artista, Danza","[Fusión — Requiere controlar a Ariana y Margarita] Invoca esta carta en la posición de cualquiera de sus componentes.
 
 [Pasiva / Activa — Zona Foco] Una vez por turno, al declarar un ataque o usar su habilidad activa (alcance 2 casillas), proyecta una Zona Foco sobre una casilla durante 2 turnos. Al inicio de cada turno, si hay una unidad enemiga en la Zona Foco, recibe 3 de daño directo; si hay una unidad aliada, gana +1 de Ataque este turno (+2 de Ataque y restaura 2 PV si tiene la etiqueta Tralaleros).",Proyectos Escolares
-177,Calles a Oscuras,building,Común,4,,,,,-,"[Entorno — Universal] Al inicio del turno de cada jugador, sus unidades en el tablero ganan +2 de Ataque y +1 de Velocidad este turno a cambio de perder 4 PV",Cartas Entorno
+177,Calles a Oscuras,building,Común ,4,,,,,-,"[Entorno — Universal] Al inicio del turno de cada jugador, sus unidades en el tablero ganan +2 de Ataque y +1 de Velocidad este turno a cambio de perder 4 PV",Cartas Entorno
 178,Zapato Perdido,spell,Especial,5,,,,,,"[Efecto Instantáneo] Selecciona una unidad y la inmoviliza por 2 turnos, y si es Tecnológico recibe 6 de daño",Fiestas Patrias
 179,Isabella,unit,Común,0,3,3,3,1,"Artista, Danza, Músico",,Cartas Miscelanias
-180,Dante & Isabella (Duales),unit,Especial,4,18,9,2,1,"Jackpots, Mish-Neo, Artista, Músico, Tecnológico, Danza","[Fusión — Requiere controlar a Dante e Isabella] Invoca esta carta en la posición de cualquiera de sus componentes.
+180,Dante & Isabella (Hockeys),unit,Especial,4,18,9,2,1,"Jackpots, Mish-Neo, Artista, Músico, Tecnológico, Danza","[Fusión — Requiere controlar a Dante e Isabella] Invoca esta carta en la posición de cualquiera de sus componentes.
 [Activa — Una vez por turno] Puede alternar entre 2 modalidades:
 • Modo Velocidad: Gana +1 de Velocidad (Vel 3) a cambio de -2 de Ataque (ATQ 7).
 • Modo Rango: Gana +1 de Rango de ataque (Rango 2) a cambio de -1 de Velocidad (Vel 1).",Cartas Miscelanias
+181,Yotnier (Ventilador),unit,Especial,5,22,11,1,1,"Ex-estudiantes, Futboleros","[Pasiva] La primera vez por turno que el rival intente restaurar PV a una unidad o a su Base, redirige el 50 % de esa curación (redondeando hacia arriba) a Yotnier (Ventilador) o al aliado Ex-estudiantes con menos PV.",Cartas Miscelanias
+182,Cuerpo Falso,spell,Especial,2,,,,,Tecnológico,"[Efecto Instantáneo] Invoca una ficha Cuerpo Falso (16 PV, 0 ATQ, 0 Vel, 1 Rango; no puede moverse ni atacar) en una casilla vacía. Si recibe daño de un ataque o Truco rival, inflige 2 de daño de rebote (1 vez por turno). Si entra adyacente a un aliado Tecnológico, gana +4 PV.",Cartas Truco
+183,Cuerpo Falso,unit,Ficha,1,16,0,0,1,-,"[Pasiva] No puede moverse ni atacar (sí puede recibir mejoras y curaciones). Si recibe daño de un ataque o Truco rival, inflige 2 de daño de rebote al atacante o a la unidad rival más cercana (1 vez por turno).",Cartas Truco

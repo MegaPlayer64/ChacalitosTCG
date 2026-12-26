@@ -481,8 +481,8 @@ class GameState:
                 print(f">> [!] No hay unidad en ({fx}, {fy})")
                 return False
 
-            # 2.5. Lobo (Cabeza Cono) (174) no puede moverse manualmente
-            if int(getattr(unit, 'id', -1)) == 174:
+            # 2.5. Lobo (Cabeza Cono) (174) y Cuerpo Falso (183) no pueden moverse manualmente
+            if int(getattr(unit, 'id', -1)) in (174, 183):
                 print(f">> [!] {unit.name} no puede moverse de forma manual.")
                 return False
 
@@ -562,8 +562,8 @@ class GameState:
                 print(">> [!] No puedes ordenar atacar a una unidad que no es tuya.")
                 return False
 
-            if int(attacker.id) == 93:
-                print(">> [!] Naty (Gallinita Ciega) no puede declarar ataques.")
+            if int(attacker.id) in (93, 183):
+                print(f">> [!] {attacker.name} no puede declarar ataques.")
                 return False
 
             # 3. ¿Ya atacó?

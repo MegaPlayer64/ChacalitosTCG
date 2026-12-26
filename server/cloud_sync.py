@@ -90,13 +90,13 @@ class CloudSyncManager:
                 profile_data["user_id"] = data.get("user_id")
                 profile_data["username"] = data.get("username", username_clean)
 
-                PathManager.save_json(profile_path, profile_data)
-                
+                PathManager.save_profile_atomic(profile_path, profile_data)
+
                 # Intentar sincronizar inmediatamente después de iniciar sesión
                 cls.sync_profile()
 
                 return {"success": True, "data": data, "username": profile_data["username"]}
-            
+
             try:
                 error_detail = res.json().get("detail", f"Error {res.status_code} del servidor")
             except Exception:
@@ -105,7 +105,7 @@ class CloudSyncManager:
 
         except requests.exceptions.ConnectionError:
             return {
-                "success": False, 
+                "success": False,
                 "error": f"No se pudo conectar con el servidor ({cls.SERVER_URL}). Comprueba tu red o juega en modo offline."
             }
         except requests.exceptions.Timeout:
@@ -120,7 +120,7 @@ class CloudSyncManager:
         profile_data = PathManager.load_json(profile_path)
         profile_data["auth_token"] = None
         profile_data["user_id"] = None
-        return PathManager.save_json(profile_path, profile_data)
+        return PathManager.save_profile_atomic(profile_path, profile_data)
 
     @classmethod
     def sync_profile(cls) -> dict:
@@ -160,12 +160,12 @@ class CloudSyncManager:
                 new_profile["auth_token"] = token
                 new_profile["user_id"] = profile_data.get("user_id")
                 new_profile["last_synced"] = cloud_last_synced
-                PathManager.save_json(profile_path, new_profile)
+                PathManager.save_profile_atomic(profile_path, new_profile)
                 print(">> [CloudSync] Perfil actualizado desde la nube exitosamente.")
                 return {
-                    "success": True, 
-                    "synced": True, 
-                    "action": "download", 
+                    "success": True,
+                    "synced": True,
+                    "action": "download",
                     "message": "Datos descargados y actualizados desde la nube."
                 }
 
@@ -182,18 +182,18 @@ class CloudSyncManager:
                 if push_res.status_code == 200:
                     server_last_synced = push_res.json().get("last_synced", profile_data["last_synced"])
                     profile_data["last_synced"] = server_last_synced
-                    PathManager.save_json(profile_path, profile_data)
+                    PathManager.save_profile_atomic(profile_path, profile_data)
                     print(">> [CloudSync] Perfil sincronizado y subido a la nube.")
                     return {
-                        "success": True, 
-                        "synced": True, 
-                        "action": "upload", 
+                        "success": True,
+                        "synced": True,
+                        "action": "upload",
                         "message": "Progreso subido a la nube correctamente."
                     }
                 else:
                     return {
-                        "success": False, 
-                        "synced": False, 
+                        "success": False,
+                        "synced": False,
                         "message": f"Error al subir perfil ({push_res.status_code})"
                     }
 

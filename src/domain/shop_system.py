@@ -1,8 +1,8 @@
-import json
 import os
 import random
 from datetime import datetime
 from src.infrastructure.path_manager import PathManager
+
 
 class ShopSystem:
     @staticmethod
@@ -15,14 +15,14 @@ class ShopSystem:
         if not todas_las_cartas:
             return []
 
-        # Creamos una semilla usando el año, mes y día actual (ej: 20260628)
+        # RNG aislado por rotación: evita contaminar gacha, recompensas o partidas
         fecha_hoy = datetime.now().strftime("%Y%m%d")
-        random.seed(int(fecha_hoy))
+        rng = random.Random(int(fecha_hoy))
 
         # Seleccionamos 3 cartas al azar del pool total para el día de hoy
         # Usamos sample para que no se repitan entre sí en la misma vitrina
         cantidad_ofertas = min(3, len(todas_las_cartas))
-        cartas_hoy = random.sample(todas_las_cartas, cantidad_ofertas)
+        cartas_hoy = rng.sample(todas_las_cartas, cantidad_ofertas)
 
         # Precios fijos en esencias según su rareza
         precios = {
@@ -44,8 +44,6 @@ class ShopSystem:
                 "precio_esencia": precios.get(rareza, 40)
             })
 
-        # IMPORTANTE: Reseteamos la semilla de random para no alterar los sobres de gacha
-        random.seed(None)
         return ofertas
 
     @staticmethod
@@ -56,8 +54,7 @@ class ShopSystem:
             return {"exito": False, "mensaje": "Perfil no encontrado"}
 
         try:
-            with open(ruta_perfil, "r", encoding="utf-8") as f:
-                perfil = json.load(f)
+            perfil = PathManager.load_json(ruta_perfil)
 
             if perfil.get("craft_essence", 0) < precio_esencia:
                 return {"exito": False, "mensaje": "Esencia insuficiente ✨"}
@@ -75,8 +72,8 @@ class ShopSystem:
             inventario[card_id_str] = cantidad_actual + 1
             perfil["inventory"] = inventario
 
-            with open(ruta_perfil, "w", encoding="utf-8") as f:
-                json.dump(perfil, f, indent=2, ensure_ascii=False)
+            if not PathManager.save_profile_atomic(ruta_perfil, perfil):
+                return {"exito": False, "mensaje": "Error al procesar el archivo de guardado"}
 
             return {"exito": True, "nueva_esencia": perfil["craft_essence"]}
 

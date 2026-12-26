@@ -17,6 +17,8 @@ from src.domain.audio_manager import AudioManager
 from src.domain.gacha_system import GachaSystem
 from src.infrastructure.loaders.card_loader import CardLoader
 from src.infrastructure.path_manager import PathManager
+from kivy.metrics import dp
+from src.interfaces.widgets.card_widget import CardWidget
 from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
 
 
@@ -409,34 +411,117 @@ class PopupPoolBanner(ModalView):
 
 
 class TarjetaRevelada(BoxLayout):
-    """Componente visual clicable para representar cada carta obtenida."""
+    """Componente visual con CardWidget (full o compacto), clic simple y zoom por long-press/clic derecho."""
 
-    def __init__(self, carta, es_nueva=False, on_ver_detalle=None, ancho=160, **kwargs):
-        super().__init__(orientation="vertical", padding=4, spacing=4, size_hint_x=None, width=ancho, **kwargs)
+    DRAG_CANCEL_THRESHOLD = dp(12)
+
+    def __init__(self, carta, es_nueva=False, on_ver_detalle=None, ancho=160, mode="compact", **kwargs):
+        super().__init__(orientation="vertical", padding=3, spacing=3, size_hint_x=None, width=ancho, **kwargs)
+        self.carta = carta
+        self.on_ver_detalle = on_ver_detalle
+        self._timer_largo = None
+        self._touch_start_pos = None
+        self._active_touch_uid = None
+        self._zoom_modal = None
+        self._zoom_activo = False
+
+        if es_nueva:
+            lbl_nueva = Label(
+                text="[color=ffd54f][b]🆕 ¡NUEVA![/b][/color]",
+                markup=True,
+                font_size="12sp",
+                size_hint_y=None,
+                height=20,
+                halign="center",
+            )
+            self.add_widget(lbl_nueva)
+
         datos = extraer_datos_carta(carta)
-        rareza = datos["rareza"]
-        tipo = datos["tipo"]
-
-        color_fondo = COLORES_RAREZA.get(rareza, (0.2, 0.4, 0.6, 1))
-        tipo_badge = {"unit": "Unidad", "spell": "Truco", "building": "Entorno"}.get(tipo, tipo)
-        etiqueta_nueva = "🆕 ¡NUEVA!\n" if es_nueva else ""
-
-        if tipo == "unit":
-            resumen_stats = f"⚡{datos['coste']}  ❤️{int(float(datos['vida']))}  ⚔️{int(float(datos['ataque']))}"
-        else:
-            resumen_stats = f"⚡ Coste: {datos['coste']}"
-
-        btn_carta = Button(
-            text=f"{etiqueta_nueva}{datos['nombre']}\n\n{resumen_stats}\n[{rareza} · {tipo_badge}]\n(Clic: detalle)",
-            background_color=color_fondo,
-            halign="center",
-            valign="middle",
-            font_size="13sp",
+        self.card_widget = CardWidget(
+            card_id=getattr(carta, "id", ""),
+            name=datos["nombre"],
+            cost=int(datos["coste"]),
+            rarity=datos["rareza"],
+            card_type=datos["tipo"],
+            hp=int(float(datos["vida"])) if datos["tipo"] == "unit" else 0,
+            atk=int(float(datos["ataque"])) if datos["tipo"] == "unit" else 0,
+            spd=int(float(getattr(carta, "speed", 0))),
+            rng=int(float(getattr(carta, "range_atk", 1))),
+            groups=getattr(carta, "groups", ""),
+            ability=getattr(carta, "description", ""),
+            mode=mode,
         )
-        btn_carta.bind(size=btn_carta.setter("text_size"))
-        if on_ver_detalle:
-            btn_carta.bind(on_release=lambda inst: on_ver_detalle(carta))
-        self.add_widget(btn_carta)
+        self.add_widget(self.card_widget)
+
+    def _cancelar_timer(self):
+        if self._timer_largo:
+            Clock.unschedule(self._timer_largo)
+            self._timer_largo = None
+
+    def _abrir_zoom(self, _dt=0):
+        self._timer_largo = None
+        self._zoom_activo = True
+        datos = extraer_datos_carta(self.carta)
+        modal = ModalView(size_hint=(0.68, 0.86), auto_dismiss=True, background_color=(0, 0, 0, 0.65))
+        modal.add_widget(
+            CardWidget(
+                card_id=getattr(self.carta, "id", ""),
+                name=datos["nombre"],
+                cost=int(datos["coste"]),
+                rarity=datos["rareza"],
+                card_type=datos["tipo"],
+                hp=int(float(datos["vida"])) if datos["tipo"] == "unit" else 0,
+                atk=int(float(datos["ataque"])) if datos["tipo"] == "unit" else 0,
+                spd=int(float(getattr(self.carta, "speed", 0))),
+                rng=int(float(getattr(self.carta, "range_atk", 1))),
+                groups=getattr(self.carta, "groups", ""),
+                ability=getattr(self.carta, "description", ""),
+                mode="full",
+            )
+        )
+        self._zoom_modal = modal
+        modal.open()
+
+    def _cerrar_zoom(self):
+        if self._zoom_modal is not None:
+            m = self._zoom_modal
+            self._zoom_modal = None
+            m.dismiss()
+
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos):
+            self._cancelar_timer()
+            self._zoom_activo = False
+            self._touch_start_pos = touch.pos
+            self._active_touch_uid = touch.uid
+            if getattr(touch, "button", None) == "right":
+                self._abrir_zoom(0)
+                return True
+            self._timer_largo = Clock.schedule_once(self._abrir_zoom, 0.4)
+            return True
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if touch.uid == self._active_touch_uid and self._touch_start_pos and self._timer_largo:
+            dx = touch.pos[0] - self._touch_start_pos[0]
+            dy = touch.pos[1] - self._touch_start_pos[1]
+            if (dx * dx + dy * dy) ** 0.5 > self.DRAG_CANCEL_THRESHOLD:
+                self._cancelar_timer()
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if touch.uid == self._active_touch_uid:
+            self._cancelar_timer()
+            self._active_touch_uid = None
+            self._touch_start_pos = None
+            if self._zoom_activo:
+                self._zoom_activo = False
+                self._cerrar_zoom()
+                return True
+            if self.collide_point(*touch.pos) and self.on_ver_detalle:
+                self.on_ver_detalle(self.carta)
+                return True
+        return super().on_touch_up(touch)
 
 
 class PantallaBanner(Screen):
@@ -928,7 +1013,8 @@ class PantallaBanner(Screen):
             carta=carta,
             es_nueva=es_nueva,
             on_ver_detalle=self._abrir_detalle_carta_simple,
-            ancho=220,
+            ancho=240,
+            mode="full",
         )
         tarjeta.opacity = 0
         contenedor_centro.add_widget(tarjeta)
@@ -995,7 +1081,8 @@ class PantallaBanner(Screen):
                 carta=carta,
                 es_nueva=(idx in self._nuevas_en_tirada),
                 on_ver_detalle=self._abrir_detalle_carta_simple,
-                ancho=155,
+                ancho=160,
+                mode="compact",
             )
             grilla_cartas.add_widget(recuadro_carta)
 

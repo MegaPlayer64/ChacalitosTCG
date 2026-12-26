@@ -19,6 +19,7 @@ from src.domain.card_styles import apply_card_theme, get_rarity_markup
 from src.infrastructure.loaders.card_loader import CardLoader
 from src.infrastructure.path_manager import PathManager
 from src.interfaces.widgets.card_art_widget import CardArtWidget
+from src.interfaces.widgets.card_widget import CardWidget
 from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
 
 
@@ -52,7 +53,7 @@ class ModalDetalleCarta(ModalView):
             self.color_header = "[color=88ccff]"
             self.tipo_legible = "Unidad"
 
-        layout_contenido = BoxLayout(orientation="vertical", padding=18, spacing=8)
+        layout_contenido = BoxLayout(orientation="vertical", padding=16, spacing=8)
         with layout_contenido.canvas.before:
             Color(0.09, 0.11, 0.16, 0.98)
             self._bg_rect = RoundedRectangle(pos=layout_contenido.pos, size=layout_contenido.size, radius=[14])
@@ -61,12 +62,12 @@ class ModalDetalleCarta(ModalView):
             size=lambda inst, val: setattr(self._bg_rect, "size", val),
         )
 
-        # Encabezado: ID, Nombre, Coste, Rareza y Estado
+        # Barra compacta de estado de colección (sin duplicar nombre/stats/descripción)
         self.lbl_titulo = Label(
             text="",
             markup=True,
-            font_size="19sp",
-            size_hint_y=0.14,
+            font_size="14sp",
+            size_hint_y=0.06,
             halign="center",
             valign="middle",
         )
@@ -74,73 +75,15 @@ class ModalDetalleCarta(ModalView):
         self._refrescar_titulo()
         layout_contenido.add_widget(self.lbl_titulo)
 
-        # Arte Grande de la Carta
-        card_id = datos_carta.get("id")
-        if card_id is not None:
-            self.art_widget = CardArtWidget(
-                card_id=card_id,
-                is_detail=True,
-                size_hint=(None, None),
-                size=(170, 145),
-                pos_hint={"center_x": 0.5},
-            )
-            if self.cantidad == 0:
-                self.art_widget.opacity = 0.65
-            layout_contenido.add_widget(self.art_widget)
-        else:
-            self.art_widget = None
-
-        # Estadísticas de combate si es UNIDAD
-        if tipo == "unit":
-            atk = getattr(obj, "attack", 0)
-            hp = getattr(obj, "health", getattr(obj, "max_health", 0))
-            spd = getattr(obj, "speed", 0)
-            rng = getattr(obj, "range_atk", getattr(obj, "attack_range", getattr(obj, "range", 1)))
-
-            lbl_stats = Label(
-                text=(
-                    f"[color=ff6666][b]⚔️ Daño: {atk}[/b][/color]  |  "
-                    f"[color=66ff66][b]❤️ Vida: {hp}[/b][/color]  |  "
-                    f"[color=55ffff][b]⚡ Vel: {spd}[/b][/color]  |  "
-                    f"[color=ffee55][b]🎯 Rango: {rng}[/b][/color]"
-                ),
-                markup=True,
-                font_size="14sp",
-                size_hint_y=0.08,
-                halign="center",
-            )
-            layout_contenido.add_widget(lbl_stats)
-
-        # Temática y Tags / Grupos
-        lbl_tags = Label(
-            text=(
-                f"[color=ffd54f][b]Temática:[/b] {tematica}[/color]\n"
-                f"[color=b0bec5][i]Grupos / Tags:[/i] {grupos_str}[/color]"
-            ),
-            markup=True,
-            font_size="13sp",
-            size_hint_y=0.10,
-            halign="center",
-            valign="middle",
+        # Vista principal de carta TCG dinámica (621x925)
+        self.card_widget = CardWidget(
+            card_data=datos_carta,
+            size_hint=(1, 0.74),
+            pos_hint={"center_x": 0.5},
         )
-        lbl_tags.bind(size=lbl_tags.setter("text_size"))
-        layout_contenido.add_widget(lbl_tags)
-
-        # Descripción / Habilidad Especial
-        scroll_desc = ScrollView(size_hint_y=0.28)
-        lbl_desc = Label(
-            text=f"[i]{desc}[/i]",
-            markup=True,
-            font_size="14sp",
-            size_hint_y=None,
-            halign="center",
-            valign="top",
-            padding=(12, 6),
-        )
-        lbl_desc.bind(width=lambda instance, value: setattr(instance, "text_size", (value - 24, None)))
-        lbl_desc.bind(texture_size=lambda instance, value: setattr(instance, "height", max(value[1] + 10, 60)))
-        scroll_desc.add_widget(lbl_desc)
-        layout_contenido.add_widget(scroll_desc)
+        if self.cantidad == 0:
+            self.card_widget.opacity = 0.75
+        layout_contenido.add_widget(self.card_widget)
 
         # Barra de Fabricación con Esencia
         self.costo_craft = CraftSystem.obtener_costo_fabricacion(rareza) if tipo != "Ficha" else None
@@ -185,7 +128,7 @@ class ModalDetalleCarta(ModalView):
         self.add_widget(layout_contenido)
 
     def _refrescar_titulo(self):
-        obj = self.datos_carta["objeto"]
+        tematica = self.datos_carta.get("tematica", "General")
         rareza = self.datos_carta["rareza"]
         estado_coleccion = (
             f"[color=66ff99]Poseídas: {self.cantidad}/4[/color]"
@@ -193,8 +136,8 @@ class ModalDetalleCarta(ModalView):
             else "[color=ff8888]🔒 No obtenida (0/4)[/color]"
         )
         self.lbl_titulo.text = (
-            f"{self.color_header}[b]#{self.datos_carta['id']} · {obj.name.upper()}[/b][/color]\n"
-            f"[size=13sp]Coste: {obj.cost}E  |  {rareza} ({self.tipo_legible})  |  {estado_coleccion}[/size]"
+            f"{self.color_header}[b]#{self.datos_carta['id']}[/b][/color]  ·  "
+            f"{rareza}  ·  [color=ffd54f]{tematica}[/color]  ·  {estado_coleccion}"
         )
 
     def _actualizar_boton_fabricar(self):
@@ -223,8 +166,8 @@ class ModalDetalleCarta(ModalView):
             self.cantidad = int(res["nueva_cantidad"])
             self.esencia_actual = int(res["nueva_esencia"])
             self.datos_carta["cantidad"] = self.cantidad
-            if self.art_widget:
-                self.art_widget.opacity = 1.0
+            if self.card_widget:
+                self.card_widget.opacity = 1.0
             self._refrescar_titulo()
             self._actualizar_boton_fabricar()
             self.lbl_craft_feedback.text = (
@@ -566,8 +509,8 @@ class PantallaInventario(Screen):
             )
             cantidad = int(inventario_usuario.get(str(card_id), 0))
 
-            # Ocultar Fichas de partida del álbum coleccionable (salvo que existan en inventario)
-            if (rareza == "Ficha" or tipo == "Ficha") and cantidad <= 0:
+            # Excluir siempre cartas Ficha del álbum coleccionable (total, grilla y desbloqueos)
+            if str(rareza).strip().lower() == "ficha" or str(tipo).strip().lower() == "ficha":
                 continue
 
             grupos_raw = getattr(carta_objeto, "groups", getattr(carta_objeto, "grupos", ""))

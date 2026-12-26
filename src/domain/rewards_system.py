@@ -1,14 +1,14 @@
-import json
 import os
 import random
 from src.infrastructure.path_manager import PathManager
 
+
 class RewardsSystem:
     @staticmethod
     def otorgar_recompensa(
-        victoria, 
-        dificultad_rival="HUMANO", 
-        duracion_segundos=60, 
+        victoria,
+        dificultad_rival="HUMANO",
+        duracion_segundos=60,
         ruta_perfil=None,
         monedas_base_override=None,
         mult_extra=1.0,
@@ -20,8 +20,7 @@ class RewardsSystem:
             return None
 
         try:
-            with open(ruta_perfil, "r", encoding="utf-8") as f:
-                perfil = json.load(f)
+            perfil = PathManager.load_json(ruta_perfil)
 
             # 1. Determinación de Valores Base y Multiplicadores
             if monedas_base_override is not None:
@@ -59,16 +58,17 @@ class RewardsSystem:
             # 3. Actualizar economías en la estructura del JSON
             perfil["coins"] = perfil.get("coins", 0) + monedas_finales
             perfil["craft_essence"] = perfil.get("craft_essence", 0) + esencia_final_ganada
-            
+
             # Sincronizar currencies dict
             currencies = perfil.setdefault("currencies", {})
             currencies["coins"] = perfil["coins"]
             currencies["essence"] = perfil["craft_essence"]
             currencies["tickets"] = perfil.get("tickets", 0)
 
-            # 4. Guardar en disco las monedas
-            with open(ruta_perfil, "w", encoding="utf-8") as f:
-                json.dump(perfil, f, indent=2, ensure_ascii=False)
+            # 4. Guardar en disco las monedas de forma atómica
+            if not PathManager.save_profile_atomic(ruta_perfil, perfil):
+                print(f"[!] No se pudieron guardar las recompensas en {ruta_perfil}")
+                return None
 
             # 5. Otorgar EXP de Pase de Batalla
             exp_pase = 0
@@ -90,7 +90,7 @@ class RewardsSystem:
             print(f"[💰] Recompensas aplicadas: +{monedas_finales} 🪙, +{esencia_final_ganada} ✨{msg_ticket}{msg_bp} (Rival: {dificultad_rival})")
 
             return {
-                "monedas": monedas_finales, 
+                "monedas": monedas_finales,
                 "esencia": esencia_final_ganada,
                 "tickets": 1 if ticket_ganado else 0,
                 "exp_pase": exp_pase,

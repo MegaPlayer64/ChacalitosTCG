@@ -78,8 +78,16 @@ class GachaSystem:
             or getattr(carta, "Grupos", "")
         )
         if isinstance(raw, (list, tuple, set)):
-            return {str(g).strip() for g in raw if str(g).strip() and str(g).strip() != "-"}
-        return {g.strip() for g in str(raw).split(",") if g.strip() and g.strip() != "-"}
+            return {
+                str(g).strip().lower()
+                for g in raw
+                if str(g).strip() and str(g).strip() != "-"
+            }
+        return {
+            g.strip().lower()
+            for g in str(raw).split(",")
+            if g.strip() and g.strip() != "-"
+        }
 
     @classmethod
     def _filtrar_pool_banner(cls, tipo_banner_upper: str, cartas_colectables: list):
@@ -95,7 +103,7 @@ class GachaSystem:
             return cartas_colectables, set(), True
 
         destacadas = config["destacadas"]
-        tags_objetivo = config["tags_comunes"]
+        tags_objetivo = {str(t).strip().lower() for t in config["tags_comunes"]}
         comunes_extra = config["comunes_extra"]
         permitir_excelencias = config.get("permitir_excelencias", True)
 
@@ -129,8 +137,7 @@ class GachaSystem:
         if not os.path.exists(ruta_perfil):
             return {"exito": False, "mensaje": "Perfil no encontrado"}
 
-        with open(ruta_perfil, "r", encoding="utf-8") as f:
-            perfil = json.load(f)
+        perfil = PathManager.load_json(ruta_perfil)
 
         tipo_banner_upper = tipo_banner.upper()
         es_sobre_tutorial = tipo_banner_upper == "TUTORIAL_CLASSIC_59"
@@ -156,8 +163,9 @@ class GachaSystem:
         cartas_colectables = [
             c for c in todas_las_cartas
             if int(c.id) not in cls.EXCLUIDAS_DE_SOBRES
-            and getattr(c, "rarity", "") not in cls.RAREZAS_EXCLUIDAS
-            and getattr(c, "card_type", "") != "Ficha"
+            and str(getattr(c, "rarity", "")).strip() not in cls.RAREZAS_EXCLUIDAS
+            and str(getattr(c, "rarity", "")).strip().lower() != "ficha"
+            and str(getattr(c, "card_type", "")).strip().lower() != "ficha"
         ]
 
         # 2. FILTRAR EL POOL SEGÚN EL BANNER ELEGIDO
@@ -231,11 +239,14 @@ class GachaSystem:
             carta_seleccionada = random.choices(pool_rareza, weights=pesos_cartas, k=1)[0]
             cartas_ganadas.append(carta_seleccionada)
 
-            # E. REGISTRO EN INVENTARIO DEL PERFIL
-            card_id_str = str(carta_seleccionada.id)
-            if "inventory" not in perfil:
-                perfil["inventory"] = {}
-            perfil["inventory"][card_id_str] = perfil["inventory"].get(card_id_str, 0) + 1
+            # E. REGISTRO EN INVENTARIO DEL PERFIL (nunca añadir Fichas)
+            rar_sel = str(getattr(carta_seleccionada, "rarity", "")).strip().lower()
+            tipo_sel = str(getattr(carta_seleccionada, "card_type", "")).strip().lower()
+            if rar_sel != "ficha" and tipo_sel != "ficha":
+                card_id_str = str(carta_seleccionada.id)
+                if "inventory" not in perfil:
+                    perfil["inventory"] = {}
+                perfil["inventory"][card_id_str] = perfil["inventory"].get(card_id_str, 0) + 1
 
         # 4. DESCONTAR MONEDAS O TICKETS Y GUARDAR PERFIL
         if es_sobre_tutorial:
@@ -250,8 +261,7 @@ class GachaSystem:
             perfil["coins"] -= costo
             print(f"[💰] Monedas restantes: {perfil['coins']}")
 
-        with open(ruta_perfil, "w", encoding="utf-8") as f:
-            json.dump(perfil, f, indent=2, ensure_ascii=False)
+        PathManager.save_profile_atomic(ruta_perfil, perfil)
 
         return {
             "exito": True,

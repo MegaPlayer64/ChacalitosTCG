@@ -4,8 +4,8 @@ import random
 import datetime
 from src.infrastructure.path_manager import PathManager
 
+
 class MissionManager:
-    
     CATALOG_PATH = PathManager.get_data_file_path("daily_missions_catalog.json")
     PROFILE_PATH = PathManager.get_user_profile_path()
 
@@ -35,8 +35,7 @@ class MissionManager:
                 "last_daily_reset": ""
             }
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
+            return PathManager.load_json(path)
         except Exception as e:
             print(f"[!] Error al cargar perfil de usuario ({path}): {e}")
             return {}
@@ -44,14 +43,7 @@ class MissionManager:
     @classmethod
     def _save_profile(cls, perfil, profile_path=None):
         path = profile_path or cls.get_profile_path()
-        try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(perfil, f, indent=2, ensure_ascii=False)
-            return True
-        except Exception as e:
-            print(f"[!] Error al guardar perfil de usuario ({path}): {e}")
-            return False
+        return PathManager.save_profile_atomic(path, perfil)
 
     @classmethod
     def _load_catalog(cls, catalog_path=None):
@@ -80,10 +72,10 @@ class MissionManager:
     def _tag_matches(cls, target_tag, entity_tags):
         if not target_tag or str(target_tag).strip().lower() in ("todos", "any", "all", "*", ""):
             return True
-        
+
         target = str(target_tag).strip().lower()
         tags_list = cls._normalize_tags(entity_tags)
-        
+
         for t in tags_list:
             if target == t:
                 return True
@@ -141,7 +133,7 @@ class MissionManager:
         """
         if player_id != 0 or amount <= 0:
             return
-        
+
         profile_path = profile_path or cls.PROFILE_PATH
         cls.get_or_create_daily_missions(profile_path)
         perfil = cls._load_profile(profile_path)
@@ -168,7 +160,7 @@ class MissionManager:
         """
         if player_id != 0 or amount <= 0:
             return
-        
+
         profile_path = profile_path or cls.PROFILE_PATH
         cls.get_or_create_daily_missions(profile_path)
         perfil = cls._load_profile(profile_path)
@@ -244,8 +236,11 @@ class MissionManager:
                 coins = int(m.get("reward_coins", 0))
                 essence = int(m.get("reward_essence", 0))
 
-                perfil["coins"] = perfil.get("coins", 0) + coins
-                perfil["craft_essence"] = perfil.get("craft_essence", 0) + essence
+                perfil["coins"] = int(perfil.get("coins", 0)) + coins
+                perfil["craft_essence"] = int(perfil.get("craft_essence", 0)) + essence
+                currencies = perfil.setdefault("currencies", {})
+                currencies["coins"] = perfil["coins"]
+                currencies["essence"] = perfil["craft_essence"]
                 m["claimed"] = True
 
                 perfil["active_missions"] = active
