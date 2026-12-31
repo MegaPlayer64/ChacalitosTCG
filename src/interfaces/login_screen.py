@@ -89,7 +89,7 @@ class LoginScreen(Screen):
             background_color=(0.18, 0.22, 0.28, 1),
             foreground_color=(1, 1, 1, 1),
             cursor_color=(0.3, 0.7, 1, 1),
-            hint_text="Mínimo 4 caracteres"
+            hint_text="Mínimo 6 caracteres"
         )
         self.txt_password.bind(on_text_validate=self.accion_iniciar_sesion)
         self.panel_tarjeta.add_widget(self.txt_password)
@@ -203,8 +203,8 @@ class LoginScreen(Screen):
         user = self.txt_username.text.strip()
         pwd = self.txt_password.text.strip()
 
-        if len(user) < 3 or len(pwd) < 4:
-            self.lbl_estado.text = "[color=ff4444]Usuario (min 3) o contraseña (min 4) muy cortos.[/color]"
+        if len(user) < 3 or len(pwd) < 6:
+            self.lbl_estado.text = "[color=ff4444]Usuario (min 3) o contraseña (min 6) muy cortos.[/color]"
             return
 
         self._bloquear_controles(True)

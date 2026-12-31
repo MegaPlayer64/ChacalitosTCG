@@ -1,3 +1,4 @@
+from kivy.metrics import dp
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -10,37 +11,43 @@ class PantallaResultado(Screen):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.layout = BoxLayout(orientation='vertical', padding=40, spacing=20)
+        self.layout = BoxLayout(orientation='vertical', padding=dp(24), spacing=dp(12))
         
         self.victoria_local = True 
         self.turn_count = 1
         
         self.lbl_titulo = Label(
             text="",
-            font_size='48sp',
+            font_size='34sp',
             markup=True,
-            size_hint_y=0.35,
-            halign='center'
+            size_hint_y=0.22,
+            halign='center',
+            valign='middle',
         )
+        self.lbl_titulo.bind(size=self.lbl_titulo.setter('text_size'))
         self.lbl_detalle = Label(
             text="",
-            font_size='20sp',
+            font_size='15sp',
             markup=True,
-            size_hint_y=0.25,
-            halign='center'
+            size_hint_y=0.44,
+            halign='center',
+            valign='middle',
         )
+        self.lbl_detalle.bind(size=self.lbl_detalle.setter('text_size'))
 
         self.btn_accion_principal = Button(
             text="REVANCHA",
-            font_size='18sp',
-            size_hint_y=0.2,
+            font_size='15sp',
+            size_hint_y=None,
+            height=dp(48),
             background_color=(0.2, 0.6, 0.9, 1)
         )
 
         btn_menu = Button(
             text="MENÚ PRINCIPAL",
-            font_size='18sp',
-            size_hint_y=0.2,
+            font_size='15sp',
+            size_hint_y=None,
+            height=dp(46),
             background_color=(0.4, 0.4, 0.4, 1)
         )
         btn_menu.bind(on_release=lambda x: self._ir_a('menu_screen'))
@@ -209,6 +216,12 @@ class PantallaResultado(Screen):
         tipo_rival = "Jugador Online" if is_online else (settings.get('p2', {}).get('tipo', 'IA Normal') if settings else "IA Normal")
         premios = RewardsSystem.otorgar_recompensa(victoria=self.victoria_local, dificultad_rival=tipo_rival, turn_count=self.turn_count)
 
+        try:
+            from src.domain.season_mission_manager import SeasonMissionManager
+            SeasonMissionManager.track_match(won=self.victoria_local)
+        except Exception:
+            pass
+
         if premios:
             msg_ticket = f"  |  +{premios['tickets']} 🎟️ Ticket" if premios['tickets'] > 0 else ""
             msg_exp = f"  |  +{premios.get('exp_pase', 0)} 🎖️ EXP Pase"
@@ -219,8 +232,18 @@ class PantallaResultado(Screen):
             )
 
         if is_online:
+            from src.domain.pvp_reward_system import PvPRewardSystem
             ctrl = getattr(self.manager, 'online_controller', None)
             match_mode = getattr(self.manager, 'online_match_mode', 'casual')
+            res_decimas = PvPRewardSystem.otorgar_decimas_partida(
+                won=self.victoria_local,
+                is_ranked=(match_mode == 'ranked'),
+            )
+            if res_decimas.get("exito"):
+                self.lbl_detalle.text += (
+                    f"\n[color=80d8ff][b]+{res_decimas['decimas_ganadas']} 🏅 Décimas PvP[/b] "
+                    f"(Total: {res_decimas['decimas_totales']})[/color]"
+                )
             if match_mode == 'ranked' and ctrl:
                 if ctrl.last_ranked_update:
                     self._mostrar_actualizacion_ranked(ctrl.last_ranked_update)

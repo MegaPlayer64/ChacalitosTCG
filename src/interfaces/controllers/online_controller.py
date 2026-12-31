@@ -1,10 +1,15 @@
 import threading
 import json
 import logging
+import ssl
 from urllib.parse import quote
 from kivy.clock import Clock
 from websockets.sync.client import connect as ws_connect
 from websockets.exceptions import ConnectionClosed
+try:
+    import certifi
+except ImportError:
+    certifi = None
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
@@ -42,6 +47,10 @@ class OnlineController:
         self.on_ranked_conflict = None
         self.on_wait_cancelled = None
         self.on_error = None
+        self.on_desync = None
+        self.on_opponent_reconnecting = None
+        self.on_opponent_reconnected = None
+        self.on_reconnected = None
 
     @staticmethod
     def build_ws_url(server_input: str) -> str:
@@ -98,13 +107,23 @@ class OnlineController:
 
         def _connect_task():
             try:
-                self.ws = ws_connect(connect_url, open_timeout=10.0, ping_interval=20, ping_timeout=20)
+                ws_kwargs = {"open_timeout": 10.0, "ping_interval": 20, "ping_timeout": 20}
+                if connect_url.startswith("wss://"):
+                    if certifi is not None:
+                        ws_kwargs["ssl"] = ssl.create_default_context(cafile=certifi.where())
+                    else:
+                        ws_kwargs["ssl"] = ssl.create_default_context()
+                self.ws = ws_connect(connect_url, **ws_kwargs)
                 self.connected = True
                 logging.info(f"Conectado por WebSocket a {base_ws_url} como {player_name}")
 
                 if auth_token:
-                    # Respaldo explícito en mensaje inicial AUTH
-                    self._send_raw({"type": "AUTH", "token": auth_token})
+                    # Respaldo explícito en mensaje inicial AUTH con versión del cliente
+                    self._send_raw({
+                        "type": "AUTH",
+                        "token": auth_token,
+                        "client_version": "0.2.0-beta",
+                    })
 
                 if self.on_connected:
                     Clock.schedule_once(lambda dt: self.on_connected(), 0)
@@ -209,13 +228,21 @@ class OnlineController:
             "winner_role": int(winner_role),
         })
 
-    def send_action(self, action_type, payload_data):
+    def send_surrender(self):
+        """Notifica al servidor que el jugador local se rinde (válido en cualquier turno)."""
+        if not self.connected:
+            return
+        self._send_raw({"type": "SURRENDER"})
+
+    def send_action(self, action_type, payload_data, state_hash: str = None):
         """Envía una acción de juego al servidor."""
         if not self.connected:
             return
 
         if action_type == "END_TURN":
             msg = {"type": "END_TURN"}
+            if state_hash:
+                msg["state_hash"] = str(state_hash)[:64]
         else:
             msg = {
                 "type": "GAME_ACTION",
@@ -265,6 +292,15 @@ class OnlineController:
             self.user_id = msg.get("user_id")
             if msg.get("username"):
                 self.player_name = msg["username"]
+            if msg.get("version_mismatch") and self.on_error:
+                srv_v = msg.get("server_version", "?")
+                warn_msg = {
+                    "type": "ERROR",
+                    "code": "VERSION_MISMATCH",
+                    "message": f"Tu cliente (0.2.0-beta) difiere del servidor ({srv_v}). Actualiza para evitar errores.",
+                }
+                logging.warning(warn_msg["message"])
+                Clock.schedule_once(lambda dt: self.on_error(warn_msg), 0)
             if self.on_auth_ok:
                 Clock.schedule_once(lambda dt: self.on_auth_ok(msg), 0)
 
@@ -320,11 +356,41 @@ class OnlineController:
             if self.on_ranked_conflict:
                 Clock.schedule_once(lambda dt: self.on_ranked_conflict(msg), 0)
 
+        elif msg_type == "OPPONENT_RECONNECTING":
+            logging.warning(f"El oponente perdió conexión. Esperando reconexión ({msg.get('seconds', 20)}s)...")
+            if self.on_opponent_reconnecting:
+                Clock.schedule_once(lambda dt: self.on_opponent_reconnecting(msg), 0)
+
+        elif msg_type == "OPPONENT_RECONNECTED":
+            logging.info("El oponente se reconectó a la partida.")
+            if self.on_opponent_reconnected:
+                Clock.schedule_once(lambda dt: self.on_opponent_reconnected(msg), 0)
+
+        elif msg_type == "RECONNECTED":
+            logging.info("Reconectado a la partida en curso.")
+            if self.on_reconnected:
+                Clock.schedule_once(lambda dt: self.on_reconnected(msg), 0)
+
+        elif msg_type == "STATE_DESYNC":
+            logging.warning(f"Desincronización reportada por el servidor: {msg.get('message', '')}")
+            if self.on_desync:
+                Clock.schedule_once(lambda dt: self.on_desync(msg), 0)
+
         elif msg_type == "WAIT_CANCELLED":
             if self.on_wait_cancelled:
                 Clock.schedule_once(lambda dt: self.on_wait_cancelled(msg), 0)
 
         elif msg_type == "ERROR":
+            code = msg.get("code", "")
+            friendly_defaults = {
+                "INVALID_DECK": "Tu mazo no cumple los requisitos para este modo.",
+                "NOT_YOUR_TURN": "Acción rechazada: no es tu turno.",
+                "RATE_LIMITED": "Estás enviando acciones demasiado rápido. Espera un momento.",
+                "PAYLOAD_TOO_LARGE": "El mensaje enviado excede el tamaño máximo permitido.",
+            }
+            if code in friendly_defaults and not msg.get("message"):
+                msg = {**msg, "message": friendly_defaults[code]}
+            logging.warning(f"Error del servidor ({code or 'ERROR'}): {msg.get('message', '')}")
             if self.on_error:
                 Clock.schedule_once(lambda dt: self.on_error(msg), 0)
 

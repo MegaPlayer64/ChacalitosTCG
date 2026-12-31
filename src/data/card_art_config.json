@@ -33,5 +33,10 @@
     "zoom": 2.1,
     "offset_x": 0.0,
     "offset_y": -100.0
+  },
+  "25": {
+    "zoom": 1.7,
+    "offset_x": 0.0,
+    "offset_y": -100.0
   }
 }

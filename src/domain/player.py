@@ -21,9 +21,10 @@ class Player:
         self.crisby_cost_reduction_active = False
         self.d_economia_cost_reduction_active = False
         self.bonus_energy_next_turn = 0
+        self.dancing_robot_active = 0
 
-    def shuffle_deck(self):
-        random.shuffle(self.deck)
+    def shuffle_deck(self, rng=None):
+        (rng or random).shuffle(self.deck)
 
     def refresh_energy(self):
         self.max_energy += 1

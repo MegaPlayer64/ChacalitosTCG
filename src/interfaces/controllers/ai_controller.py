@@ -13,6 +13,7 @@ class AIController:
         self.turn_cards_played = 0
         self.abilitiestried = 0
         self.failed_abilities_this_turn = set()  # Guarda coordenadas (x, y) de habilidades fallidas en el turno
+        self._ability_attempts_this_turn = {}  # Freno por casilla para habilidades instantáneas (excluye Cutiño 63)
 
     def update_policy(self, result: str):
         """Stub para futura implementación de Reinforcement Learning."""
@@ -57,6 +58,12 @@ class AIController:
                 detalle = f"Ataque desde {action.payload.get('from')} a {action.payload.get('target')}"
             elif action.type == ActionType.MOVE:
                 detalle = f"Movimiento de {action.payload.get('from')} a {action.payload.get('to')}"
+            elif action.type == ActionType.ACTIVATE_ABILITY:
+                coords = action.payload.get('from')
+                if coords is not None:
+                    key = tuple(coords)
+                    self._ability_attempts_this_turn[key] = self._ability_attempts_this_turn.get(key, 0) + 1
+                detalle = str(action.payload)
             else:
                 detalle = str(action.payload)
 
@@ -68,6 +75,7 @@ class AIController:
             self.turn_cards_played = 0
             self.abilitiestried = 0
             self.failed_abilities_this_turn.clear()
+            self._ability_attempts_this_turn.clear()
 
         return action
 
@@ -297,6 +305,94 @@ class AIController:
 
             return Action(ActionType.CANCEL_ABILITY, self.player_id, {})
 
+        # 10. dante_isabella_mode: elige 'rango' o 'velocidad'
+        elif ability_name == 'dante_isabella_mode':
+            sx, sy = pending.get('source_coords', (0, 0))
+            prefer_range = any(
+                u.owner_id == enemy_id and (abs(cx - sx) + abs(cy - sy)) == 2
+                for (cx, cy), u in game_state.board.grid.items()
+            )
+            chosen_mode = 'rango' if prefer_range else 'velocidad'
+            return Action(ActionType.RESOLVE_ABILITY, self.player_id, {'mode': chosen_mode})
+
+        # 11. zona_foco_select: casilla a distancia Manhattan <= 2 (prioriza enemigo > aliado)
+        elif ability_name == 'zona_foco_select':
+            sx, sy = pending.get('source_coords', (0, 0))
+            best_tile = None
+            best_score = -float('inf')
+            for y in range(game_state.board.height):
+                for x in range(game_state.board.width):
+                    if abs(x - sx) + abs(y - sy) <= 2:
+                        u = game_state.board.get_unit_at(x, y)
+                        if u and int(u.owner_id) == enemy_id:
+                            score = 30.0 + u.attack
+                        elif u and int(u.owner_id) == self.player_id:
+                            score = 15.0 + u.attack
+                        else:
+                            score = 1.0
+                        if score > best_score:
+                            best_score = score
+                            best_tile = (x, y)
+            if best_tile:
+                return Action(ActionType.RESOLVE_ABILITY, self.player_id, {'target': best_tile})
+            return Action(ActionType.CANCEL_ABILITY, self.player_id, {})
+
+        # 12. curaciones y buffs aliados: isa_vaca_heal, crisby_mozo_heal, vicente_conejo_malo_buff
+        elif ability_name in ('isa_vaca_heal', 'crisby_mozo_heal', 'vicente_conejo_malo_buff'):
+            allies = [
+                ((x, y), u) for (x, y), u in game_state.board.grid.items()
+                if int(u.owner_id) == self.player_id
+            ]
+            if not allies:
+                return Action(ActionType.CANCEL_ABILITY, self.player_id, {})
+            if ability_name == 'vicente_conejo_malo_buff':
+                best_pos, _ = max(allies, key=lambda item: (item[1].attack, item[1].health))
+            else:
+                best_pos, _ = max(allies, key=lambda item: (item[1].max_health - item[1].health, item[1].attack))
+            return Action(ActionType.RESOLVE_ABILITY, self.player_id, {'target': best_pos})
+
+        # 13. margaret_circe / margarita_psiquica_select: prioriza enemigo más peligroso
+        elif ability_name in ('margaret_circe', 'margarita_psiquica_select'):
+            enemies = [
+                ((x, y), u) for (x, y), u in game_state.board.grid.items()
+                if int(u.owner_id) == enemy_id
+            ]
+            if enemies:
+                best_pos, _ = max(enemies, key=lambda item: (item[1].attack, item[1].health))
+                return Action(ActionType.RESOLVE_ABILITY, self.player_id, {'target': best_pos})
+            return Action(ActionType.CANCEL_ABILITY, self.player_id, {})
+
+        # 14. mision_imposible_1: elige aliado de mayor ataque
+        elif ability_name == 'mision_imposible_1':
+            allies = [
+                ((x, y), u) for (x, y), u in game_state.board.grid.items()
+                if int(u.owner_id) == self.player_id
+            ]
+            if allies:
+                best_pos, _ = max(allies, key=lambda item: (item[1].attack, item[1].health))
+                return Action(ActionType.RESOLVE_ABILITY, self.player_id, {'target': best_pos})
+            return Action(ActionType.CANCEL_ABILITY, self.player_id, {})
+
+        # 15. destinos vacíos: margarita_psiquica_dest, mision_imposible_2, caporal_split, helen_cientifica, reciclaje
+        elif ability_name in ('margarita_psiquica_dest', 'mision_imposible_2', 'caporal_split', 'helen_cientifica', 'reciclaje'):
+            sx, sy = pending.get('source_coords', (0 if self.player_id == 0 else 5, 2))
+            if ability_name == 'caporal_split':
+                candidates = [
+                    (nx, ny) for nx, ny in game_state.board.get_neighbors(sx, sy)
+                    if not game_state.board.is_occupied(nx, ny)
+                ]
+            else:
+                candidates = [
+                    (x, y)
+                    for y in range(game_state.board.height)
+                    for x in range(game_state.board.width)
+                    if not game_state.board.is_occupied(x, y)
+                ]
+            if candidates:
+                best_tile = max(candidates, key=lambda pos: (pos[0] * forward))
+                return Action(ActionType.RESOLVE_ABILITY, self.player_id, {'target': best_tile})
+            return Action(ActionType.CANCEL_ABILITY, self.player_id, {})
+
         return Action(ActionType.CANCEL_ABILITY, self.player_id, {})
 
     # --- CLASIFICADOR DE HECHIZOS ---
@@ -351,6 +447,8 @@ class AIController:
 
         if (x, y) in self.failed_abilities_this_turn or self.abilitiestried >= 3:
             return False
+        if unit_id != 63 and self._ability_attempts_this_turn.get((x, y), 0) >= 3:
+            return False
 
         # Dante Yukata (68): Requiere al menos UN enemigo en rango + 1
         if unit_id == 68:
@@ -385,21 +483,51 @@ class AIController:
                                 return True
             return False
 
-        # Crisby Airsoft (59): Requiere enemigo adyacente
+        # Crisby Airsoft (59): No haberse movido y requiere enemigo adyacente (8 vecinos)
         elif unit_id == 59:
-            for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-                tx, ty = x + dx, y + dy
-                if game_state.board.is_within_bounds(tx, ty):
-                    target = game_state.board.get_unit_at(tx, ty)
-                    if target and target.owner_id == enemy_id:
-                        return True
+            if getattr(unit, 'has_moved', False):
+                return False
+            for nx, ny in game_state.board.get_neighbors(x, y):
+                target = game_state.board.get_unit_at(nx, ny)
+                if target and target.owner_id == enemy_id:
+                    return True
             return False
 
-        # Stefano (12) o Nico (25): Habilidades propias instantáneas
-        elif unit_id in (12, 25):
-            return True
+        # Stefano (12): Requiere más de 1 PV para sacrificar
+        elif unit_id == 12:
+            return getattr(unit, 'health', 0) > 1
+
+        # Nico (25): No activable si está inmóvil
+        elif unit_id == 25:
+            return getattr(unit, 'immobile_turns', 0) == 0
 
         return False
+
+    def _get_summon_special_bonus(self, game_state, card, tx: int, ty: int) -> float:
+        """Otorga puntaje alto cuando bajar una carta ejecuta una Fusión Dual o Evolución."""
+        try:
+            cid = int(getattr(card, 'id', -1))
+        except (TypeError, ValueError):
+            return 0.0
+
+        target = game_state.board.get_unit_at(tx, ty)
+        if not target or int(target.owner_id) != int(self.player_id):
+            return 0.0
+
+        target_id = int(getattr(target, 'id', -1))
+        dual_pairs = getattr(game_state, 'DUAL_PAIRS', {})
+        if cid in dual_pairs:
+            id_a, id_b, _, _ = dual_pairs[cid]
+            if target_id in (int(id_a), int(id_b)):
+                return 120.0
+
+        evolutions = getattr(game_state, 'EVOLUTIONS', {})
+        if cid in evolutions:
+            base_id, _ = evolutions[cid]
+            if target_id == int(base_id):
+                return 95.0
+
+        return 0.0
 
     # --- GENERACIÓN DE ACCIONES LEGALES ---
     def _get_all_legal_actions(self, game_state) -> list:
@@ -419,12 +547,47 @@ class AIController:
             card_type = card.card_type.lower()
 
             if card_type == 'unit':
-                for x in range(game_state.board.width):
-                    for y in range(game_state.board.height):
-                        if not game_state.board.is_occupied(x, y) and game_state.validate_summon(self.player_id, x, y):
-                            action = Action(ActionType.PLAY_CARD, self.player_id, {'card_index': i, 'to': (x, y)})
+                try:
+                    cid = int(getattr(card, 'id', -1))
+                except (TypeError, ValueError):
+                    cid = -1
+
+                dual_pairs = getattr(game_state, 'DUAL_PAIRS', {})
+                evolutions = getattr(game_state, 'EVOLUTIONS', {})
+
+                # Fusión Dual: solo válida sobre uno de los componentes si ambos están en mesa
+                if cid in dual_pairs:
+                    id_a, id_b, _, _ = dual_pairs[cid]
+                    pos_a = [
+                        (cx, cy) for (cx, cy), u in game_state.board.grid.items()
+                        if int(u.owner_id) == int(self.player_id) and int(getattr(u, 'id', -1)) == int(id_a)
+                    ]
+                    pos_b = [
+                        (cx, cy) for (cx, cy), u in game_state.board.grid.items()
+                        if int(u.owner_id) == int(self.player_id) and int(getattr(u, 'id', -1)) == int(id_b)
+                    ]
+                    if pos_a and pos_b:
+                        for tx, ty in pos_a + pos_b:
+                            action = Action(ActionType.PLAY_CARD, self.player_id, {'card_index': i, 'to': (tx, ty)})
                             if game_state.validate_action(action):
                                 actions.append(action)
+                else:
+                    # Evolución sobre unidad base existente
+                    if cid in evolutions:
+                        base_id, _ = evolutions[cid]
+                        for (cx, cy), u in game_state.board.grid.items():
+                            if int(u.owner_id) == int(self.player_id) and int(getattr(u, 'id', -1)) == int(base_id):
+                                action = Action(ActionType.PLAY_CARD, self.player_id, {'card_index': i, 'to': (cx, cy)})
+                                if game_state.validate_action(action):
+                                    actions.append(action)
+
+                    # Invocación normal en casilla vacía
+                    for x in range(game_state.board.width):
+                        for y in range(game_state.board.height):
+                            if not game_state.board.is_occupied(x, y) and game_state.validate_summon(self.player_id, x, y):
+                                action = Action(ActionType.PLAY_CARD, self.player_id, {'card_index': i, 'to': (x, y)})
+                                if game_state.validate_action(action):
+                                    actions.append(action)
 
             elif card_type in ('spell', 'trick'):
                 if i in getattr(player, 'failed_spells_this_turn', set()):
@@ -580,7 +743,8 @@ class AIController:
             for a in summons:
                 card = player.hand[a.payload['card_index']]
                 tx, ty = a.payload['to']
-                score = (getattr(card, 'attack', 0) * 4.0) + self._evaluate_tile_position(game_state, card, tx, ty)
+                special_bonus = self._get_summon_special_bonus(game_state, card, tx, ty)
+                score = (getattr(card, 'attack', 0) * 4.0) + self._evaluate_tile_position(game_state, card, tx, ty) + special_bonus
                 if score > best_score:
                     best_score = score
                     best_summon = a
@@ -664,7 +828,8 @@ class AIController:
                     if card_type == 'unit':
                         tx, ty = action.payload['to']
                         pos_score = self._evaluate_tile_position(game_state, card, tx, ty)
-                        score = 25.0 + (getattr(card, 'attack', 0) * 3.0) + (getattr(card, 'health', 0) * 2.0) + pos_score
+                        special_bonus = self._get_summon_special_bonus(game_state, card, tx, ty)
+                        score = 25.0 + (getattr(card, 'attack', 0) * 3.0) + (getattr(card, 'health', 0) * 2.0) + pos_score + special_bonus
                     elif card_type in ('environment', 'building'):
                         score = 22.0
 

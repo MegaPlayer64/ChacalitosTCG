@@ -66,6 +66,10 @@ class AbilityManager:
                     "tag": ["artista", "tralaleros", "danza"],
                     "amount": 2
                 })
+        elif uid == 184:
+            AbilityManager._martin_on_enter(unit, game_state)
+        elif uid == 185:
+            AbilityManager._melsizis_bichots_on_enter(unit, game_state)
 
     @staticmethod
     def trigger_on_activate(unit, game_state, payload=None):
@@ -163,6 +167,8 @@ class AbilityManager:
             AbilityManager._emi_sofi_heal_adj(unit, game_state)
         elif int(unit.id) == 174:
             AbilityManager._lobo_cabeza_cono_on_turn_start(unit, game_state)
+        elif int(unit.id) == 186:
+            AbilityManager._robot_bailarin_on_turn_start(unit, game_state)
 
     @staticmethod
     def trigger_on_death(unit, game_state):
@@ -284,9 +290,10 @@ class AbilityManager:
             unit = game_state.board.get_unit_at(fx, fy)
             if not unit: return False
             
+            caster_id = pending.get('owner_id', unit.owner_id)
             enemy_unit = game_state.board.get_unit_at(tx, ty)
             dist = max(abs(fx - tx), abs(fy - ty))
-            if enemy_unit and enemy_unit.owner_id != unit.owner_id and dist <= 3:
+            if enemy_unit and enemy_unit.owner_id != caster_id and dist <= 3:
                 murio = enemy_unit.take_damage(4, game_state, source="spell")
                 if unit.owner_id == 0:
                     try:
@@ -342,6 +349,23 @@ class AbilityManager:
             else:
                 print(">> [Cutiño] Debes invocar a Gandan en una casilla adyacente vacía.")
                 return False
+
+        elif pending['ability'] == 'police_summon':
+            sx, sy = pending['source_coords']
+            unit = game_state.board.get_unit_at(sx, sy)
+            if not unit: return False
+            if max(abs(tx - sx), abs(ty - sy)) <= 1 and not game_state.board.is_occupied(tx, ty):
+                player = game_state.players[unit.owner_id]
+                from src.infrastructure.loaders.card_loader import CardLoader
+                dancingrobot_card = CardLoader.get_card_stats_by_id(186)
+                dancingrobot_card.owner_id = unit.owner_id
+                game_state.board.set_unit_at(tx, ty, dancingrobot_card)
+                print(f">> [Policias] ¡Robot Bailarían fue invocado en ({tx}, {ty})!")
+                AudioManager().play_sfx("gundam1")
+                return True
+            else:
+                print(">> [Policias] Debes invocar a Robot Bailarín en una casilla adyacente vacía.")
+            return False
 
         elif pending['ability'] == 'zander_move_1':
             ally = game_state.board.get_unit_at(tx, ty)
@@ -1241,17 +1265,22 @@ class AbilityManager:
 
     @staticmethod
     def _spell_51_effect(card, target, game_state):
-        # Daiaodama: Selecciona unidad, ataque de 7 daño a enemigo en rango 3.
+        # Daiaodama: Selecciona una unidad aliada, ataque directo de 4 de daño a un enemigo en rango 3.
         if not isinstance(target, tuple): return False
         target_unit = game_state.board.get_unit_at(*target)
-        if not target_unit: return False
-        
+        current_player_id = game_state.get_current_player().id
+        if not target_unit or target_unit.owner_id != current_player_id:
+            print(">> [!] Debes seleccionar una unidad aliada para lanzar Daiaodama.")
+            return False
+
         fx, fy = target
-        print(f">> [Daiaodama] {target_unit.name} se prepara para lanzar un gran ataque (Rango 3, Daño 7).")
-        
+        print(f">> [Daiaodama] {target_unit.name} se prepara para lanzar un gran ataque (Rango 3, Daño 4).")
+
         game_state.pending_ability = {
             'ability': 'daiaodama',
-            'source_coords': (fx, fy)
+            'source_coords': (fx, fy),
+            'owner_id': current_player_id,
+            'damage': 4,
         }
         print(">> [Daiaodama] Selecciona una unidad enemiga a 3 casillas o menos.")
         return True
@@ -1560,7 +1589,8 @@ class AbilityManager:
         for nx, ny in game_state.board.get_neighbors(fx, fy):
             target = game_state.board.get_unit_at(nx, ny)
             if target and target.owner_id != unit.owner_id:
-                target.immobile_turns = 2 
+                target.immobile_turns = 2
+                unit.ability_used_this_turn = True
                 print(f">> [Habilidad Crisby Airsoft]: {target.name} no puede moverse por 1 turno.")
                 break
 
@@ -2877,3 +2907,51 @@ class AbilityManager:
         game_state.board.set_unit_at(tx, ty, ficha)
         print(f">> [Cuerpo Falso] ¡Ficha Cuerpo Falso invocada en ({tx}, {ty})!")
         return True
+
+    # --- UNIDAD 184: Martín ---
+    @staticmethod
+    def _martin_on_enter(unit, game_state):
+        allies = game_state.board.get_all_units(unit.owner_id)
+        target_tags = ('sucesores', 'cabezal de tren', 'futboleros')
+        has_ally = any(
+            u is not unit and (
+                any(t in str(getattr(u, 'groups', '')).lower() for t in target_tags)
+                or int(getattr(u, 'id', -1)) in (22, 106)
+            )
+            for u in allies
+        )
+        if has_ally:
+            unit.temporary_buffs.append({"type": "attack", "amount": 1, "duration": 1})
+            print(f">> [Martín] ¡Hay otro aliado Sucesores, Cabezal de Tren o Futboleros! {unit.name} gana +1 de Ataque este turno.")
+
+    # --- UNIDAD 185: Bichots & Melsizis (Policías) ---
+    @staticmethod
+    def _melsizis_bichots_on_enter(unit, game_state):
+        from src.infrastructure.loaders.card_loader import CardLoader
+        for nx, ny in game_state.board.get_neighbors(unit.pos_x, unit.pos_y):
+            if not game_state.board.is_occupied(nx, ny):
+                ficha = CardLoader.get_card_stats_by_id(186)
+                ficha.owner_id = unit.owner_id
+                game_state.board.set_unit_at(nx, ny, ficha)
+                print(f">> [Bichots & Melsizis (Policías)] ¡Invoca automáticamente una ficha Robot Bailarín en ({nx}, {ny})!")
+                return True
+        print(">> [Bichots & Melsizis (Policías)] No hay casillas adyacentes vacías para invocar a Robot Bailarín.")
+        return False
+
+    # --- UNIDAD 186: Robot Bailarín ---
+    @staticmethod
+    def _robot_bailarin_on_turn_start(unit, game_state):
+        for nx, ny in game_state.board.get_neighbors(unit.pos_x, unit.pos_y):
+            ally = game_state.board.get_unit_at(nx, ny)
+            if ally and int(ally.owner_id) == int(unit.owner_id):
+                tags = str(getattr(ally, 'groups', '')).lower()
+                is_police = int(getattr(ally, 'id', -1)) == 185
+                is_valid_tag = (
+                    'tecnológico' in tags
+                    or 'tecnologico' in tags
+                    or 'danza' in tags
+                    or int(getattr(ally, 'id', -1)) in (22, 106)
+                )
+                if is_police or is_valid_tag:
+                    ally.temporary_buffs.append({"type": "attack", "amount": 1, "duration": 1})
+                    print(f">> [Robot Bailarín] ¡Otorga +1 de Ataque este turno a {ally.name} en ({nx}, {ny})!")

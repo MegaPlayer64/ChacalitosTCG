@@ -2,7 +2,7 @@ ID,Nombre,CardType,Rareza,Coste,Vida,Ataque,Velocidad,Rango_ataque,Grupos,Descri
 1,Jose,unit,Común,2,9,6,2,1,"Cabezal de Tren, Futboleros",,Cartas iniciales CT
 2,Chino,unit,Común,5,18,14,2,1,"Cabezal de Tren, Futboleros",,Cartas iniciales CT
 3,Capzy,unit,Común,3,14,9,1,1,"Cabezal de Tren, Futboleros","[Pasiva] Después de resolver un ataque, puede desplazarse 1 casilla adicional.",Cartas iniciales CT
-4,Melsizis,unit,Común,1,9,4,1,1,"Jackpots, 3_NAI, Deportistas",,Cartas iniciales Jackpots
+4,Melsizis,unit,Común,1,9,4,1,1,"Jackpots, PlaceHolder, 3_NAI, Deportistas",,Cartas iniciales Jackpots
 5,Joel,unit,Común,4,20,12,2,1,"Jackpots, Deportistas, Tecnológico",,Cartas iniciales Jackpots
 6,Vicente,unit,Común,6,38,9,1,2,"Jackpots, Futboleros, Deportistas",,Cartas iniciales Jackpots
 7,Dante,unit,Común,2,8,7,2,1,"Jackpots, Mish-Neo, Artista, Músico, Tecnológico",,Cartas iniciales Jackpots
@@ -58,7 +58,7 @@ ID,Nombre,CardType,Rareza,Coste,Vida,Ataque,Velocidad,Rango_ataque,Grupos,Descri
 57,Ami (Presidenta),unit,Épica,6,26,14,2,1,"3_NAI, Danza","[Pasiva] Mientras esté en el tablero, las demás unidades aliadas ganan +1 de Ataque.",Formalidad
 58,Dante (Economista),unit,Épica,3,11,9,1,1,"Jackpots, Mish-Neo, Artista, Músico, Tecnológico",[Pasiva] El primer Truco que juegues en cada turno cuesta 1 menos de energía (mínimo 1 de coste).,Formalidad
 59,Crisby (Airsoft),unit,Especial,4,19,9,1,2,"Mish-Neo, Nuevo","[Activa — Una vez por turno] Si hay una unidad enemiga adyacente, puedes inmovilizarla durante 1 turno. No puedes activar esta habilidad si Crisby se ha desplazado durante el turno actual.",Cartas Miscelanias
-60,Melsizis (DT),unit,Épica,5,24,14,1,1,"Jackpots, 3_NAI, Deportistas","[Pasiva] Mientras esté en el tablero, los aliados Jackpots ganan +1 de Ataque. Si hay al menos un Cabezal de Tren en juego, ganan además +1 de Velocidad.",SIMCE
+60,Melsizis (DT),unit,Épica,5,24,14,1,1,"Jackpots, PlaceHolder, 3_NAI, Deportistas","[Pasiva] Mientras esté en el tablero, los aliados Jackpots ganan +1 de Ataque. Si hay al menos un Cabezal de Tren en juego, ganan además +1 de Velocidad.",SIMCE
 61,Chino (Quemadas),unit,Excelencia,9,21,15,3,2,"Cabezal de Tren, Futboleros","[Pasiva] La primera vez que sea atacado en cada turno rival, se desplaza a una casilla adyacente vacía y anula todo el daño recibido.",SIMCE
 62,Diego S.,unit,Común,2,9,5,1,1,"Mish-OG, Futboleros",[Pasiva] Gana +1 de Ataque por cada otra unidad con la etiqueta Mish-OG o Mish activa en el tablero (hasta un máximo de +4).,Cartas Iniciales Mish
 63,D. Cutiño,unit,Común,4,15,6,1,2,"Mish-OG, Tecnológico",[Activa - Coste 3] Invoca una ficha Gandan en una casilla adyacente vacía.,Cartas Iniciales Mish
@@ -137,7 +137,7 @@ ID,Nombre,CardType,Rareza,Coste,Vida,Ataque,Velocidad,Rango_ataque,Grupos,Descri
 [Activa — Una vez por turno] Puede separarse en dos fichas colocadas en casillas adyacentes disponibles. La Vida actual de la unidad original se distribuye entre ambas fichas, redondeando hacia abajo.",Fiestas Patrias
 118,Cristóbal (Caporal),unit,Ficha,3,15,6,1,1,"Nuevo, Danza","[Activa] Si ambas fichas están adyacentes, pueden reunirse para formar nuevamente esta carta. Su Vida actual será la suma de los PV restantes de ambas fichas, más 4 PV de curación, sin superar los PV máximos de la unidad fusionada.",Fiestas Patrias
 119,Josefa (Caporal),unit,Ficha,3,15,6,1,1,"Nuevo, Danza","[Activa] Si ambas fichas están adyacentes, pueden reunirse para formar nuevamente esta carta. Su Vida actual será la suma de los PV restantes de ambas fichas, más 4 PV de curación, sin superar los PV máximos de la unidad fusionada.",Fiestas Patrias
-120,Melsizis (Ping Pong),unit,Épica,8,24,13,1,3,"Jackpots, 3_NAI, Deportistas",[Evolución - Melsizis] Base: Ataca 2 veces por turno. Evolución: +4 de daño al golpear a Rango 2 o más.,Juegos Tradicionales
+120,Melsizis (Ping Pong),unit,Épica,8,24,13,1,3,"Jackpots, PlaceHolder, 3_NAI, Deportistas",[Evolución - Melsizis] Base: Ataca 2 veces por turno. Evolución: +4 de daño al golpear a Rango 2 o más.,Juegos Tradicionales
 121,Sesión de Manicure,spell,Especial,2,,,,,"Jackpots, Tecnológico","[Efecto Instantáneo] Tu Base recupera 4 PV. Si la carta jugada afecta o proviene de Jackpots o Tecnológico, otorga además +5 de Ataque a una unidad. Si controlas al menos 2 unidades Jackpots, robas 1 carta.",Cartas Truco
 122,El Nuevo Testamento Mini,spell,Común,2,,,,,Literatura,"[Efecto Instantáneo] Inflige 4 de daño a un enemigo. Si controlas 2 o más unidades Literatura, inflige 1 de daño extra al inicio de tu turno durante 5 turnos.",Cartas Truco
 123,Escuadrón Conejo,spell,Evento,2,,,,,PlaceHolder,"[Efecto Instantáneo] Generas +2 de Energía en el siguiente turno. Si hay al menos un aliado PlaceHolder en el tablero, robas 1 carta.",Pascua de Resurrección
@@ -215,3 +215,8 @@ Soporte: Otorga +1 de Ataque a todas las unidades Sucesores, Jackpots y Tecnoló
 181,Yotnier (Ventilador),unit,Especial,5,22,11,1,1,"Ex-estudiantes, Futboleros","[Pasiva] La primera vez por turno que el rival intente restaurar PV a una unidad o a su Base, redirige el 50 % de esa curación (redondeando hacia arriba) a Yotnier (Ventilador) o al aliado Ex-estudiantes con menos PV.",Cartas Miscelanias
 182,Cuerpo Falso,spell,Especial,2,,,,,Tecnológico,"[Efecto Instantáneo] Invoca una ficha Cuerpo Falso (16 PV, 0 ATQ, 0 Vel, 1 Rango; no puede moverse ni atacar) en una casilla vacía. Si recibe daño de un ataque o Truco rival, inflige 2 de daño de rebote (1 vez por turno). Si entra adyacente a un aliado Tecnológico, gana +4 PV.",Cartas Truco
 183,Cuerpo Falso,unit,Ficha,1,16,0,0,1,-,"[Pasiva] No puede moverse ni atacar (sí puede recibir mejoras y curaciones). Si recibe daño de un ataque o Truco rival, inflige 2 de daño de rebote al atacante o a la unidad rival más cercana (1 vez por turno).",Cartas Truco
+184,Martín,unit,Común,1,5,2,2,1,"Sucesores, Cabezal de Tren, Futboleros","[Al entrar] Si hay otra unidad aliada con la etiqueta Sucesores, Cabezal de Tren o Futboleros en el tablero, gana +1 de Ataque este turno.",Galas
+185,Bichots & Melsizis (Policías),unit,Excelencia,6,30,13,2,1,"PlaceHolder, Cabezal de Tren, 3_NAI, Sucesores, Futboleros, Deportistas","[Fusión — Requiere controlar a Bichots y Melsizis] Invoca esta carta en la posición de cualquiera de sus componentes.
+
+[Al entrar] Invoca automáticamente una ficha Robot Bailarín en una casilla adyacente vacía.",Galas
+186,Robot Bailarín,unit,Ficha,3,12,6,2,1,"Tecnológico, Danza","[Pasiva] Al inicio de tu turno, si está adyacente a Bichots & Melsizis (Policías) o a un aliado Tecnológico o Danza, le otorga +1 de Ataque este turno.",Galas

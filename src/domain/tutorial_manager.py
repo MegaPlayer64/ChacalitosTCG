@@ -255,6 +255,8 @@ class TutorialManager:
             "lesson_title": lesson.get("title", "Tutorial"),
             "base_hp": int(lesson.get("base_hp", 20)),
             "opening_hand": list(lesson.get("opening_hand", [])) if lesson.get("opening_hand") else None,
+            "starting_energy": lesson.get("starting_energy"),
+            "initial_board": list(lesson.get("initial_board", [])) if lesson.get("initial_board") else None,
             "first_player_id": 0,
             "stage_data": {
                 "lesson_id": lesson["id"],

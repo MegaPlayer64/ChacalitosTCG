@@ -1,52 +1,71 @@
 # Chacalitos TCG
 
-## 1. Descripción del Proyecto
-Chacalitos TCG es un juego de cartas coleccionables (TCG) táctico por turnos 1vs1. El proyecto combina mecánicas de posicionamiento en cuadrícula inspiradas en la estrategia táctica clásica (como *Fire Emblem* o *Advance Wars*), un sistema de gestión de recursos por cartas similar a *PvZ Heroes*, y dinámicas de progresión de personajes.
+Juego de cartas coleccionables (TCG) táctico por turnos 1vs1 desarrollado con **Python 3 + Kivy** (cliente principal **Android** vía Buildozer, más soporte para **Windows** y **Linux**) y backend **FastAPI + SQLite (WAL) + WebSockets**.
 
-El motor simula de forma abstracta las interacciones y dinámicas grupales ("Tags") de un entorno escolar en Santiago de Chile, sirviendo como plataforma de desarrollo activo y balanceo matemático para la versión final del juego.
+**Versión actual:** `0.2.0-beta` (Beta Cerrada)
 
----
+## Arquitectura rápida
+- **Tablero:** Matriz discreta de **6x5 casillas** (`x ∈ [0..5], y ∈ [0..4]`). Cada jugador empieza con **80 HP** y mazo de **40 cartas** (máx. 4 copias por carta en Ranked).
+- **Entidades:** Unidades, Hechizos y Entornos definidos en `src/data/cards.csv` (IDs `1..186`).
+- **Servidor:** API REST (`server/auth_sync_server.py`) y WebSocket de matchmaking/partidas (`server/online_server.py`) con rate limiting, control de turnos, validación de mazos, checksum de desincronización y ventana de reconexión de 20 s en Ranked.
 
-## 2. Arquitectura del Motor y Sistema de Juego
-
-### Tablero, Movimiento y Rango de Acción
-La simulación se ejecuta sobre una matriz discreta de **5x6 casillas**. 
-- Las primeras dos columnas en cada extremo del eje horizontal representan las zonas de invocación controladas por cada jugador; el espacio central actúa como zona neutral de combate. Los jugadores inician con 80 HP y el objetivo es reducir la salud del oponente a 0.
-
-### Entidades y Flujo de Datos
-El motor procesa tres tipos abstractos de entidades a través de un paradigma **Orientado a Objetos (POO)**:
-1. **Unidades:** Agentes activos con estados dinámicos de posición, ataque, velocidad, rango y salud, capaces de realizar una acción de movimiento y una de ataque por turno bajo las restricciones del mapa.
-2. **Hechizos:** Modificadores algorítmicos instantáneos que alteran los estados del tablero, salud o recursos.
-3. **Entornos:** Variables globales simétricas que modifican de manera activa las reglas del campo para ambos jugadores simultáneamente.
-
----
-
-## 3. Especificaciones Técnicas y Portabilidad
-- **Lenguaje:** Python 3.x
-- **Framework Gráfico:** Kivy (Seleccionado estratégicamente en reemplazo de Pygame para garantizar una óptima gestión de recursos, renderizado nativo y portabilidad eficiente hacia dispositivos móviles).
-- **Persistencia de Datos:** Serialización y parseo mediante archivos **CSV** y **JSON** para la gestión de de mazos (40 cartas), atributos y persistencia de la base de datos de cartas en fase Alpha.
-- **Plataformas Objetivo:** Windows, Linux, MacOS, Android e iOS.
-
----
-
-## 4. Estado del Proyecto
-Este repositorio representa la **versión principal y en producción activa** del motor. Se actualiza periódicamente mediante un pipeline de desarrollo enfocado en la inyección de nuevas funcionalidades, optimización del código base y corrección iterativa de bugs.
-
----
-
-## 5. Cómo Ejecutar el Motor (Desarrollo Local)
-
-Asegúrate de tener instalado Python 3 y el framework Kivy en tu entorno.
+## 1. Android (plataforma principal — Buildozer)
+Desde Linux (por ejemplo Pop!_OS o WSL2 con Ubuntu):
 
 ```bash
-# 1. Clonar el repositorio
-git clone [https://github.com/MegaPlayer64/ChacalitosTCG.git](https://github.com/MegaPlayer64/ChacalitosTCG.git)
+source venv/bin/activate
+pip install buildozer cython
+buildozer android debug
+```
 
-# 2. Acceder al directorio del proyecto
-cd ChacalitosTCG
+El archivo `buildozer.spec` ya incluye:
+- `requirements = python3,kivy==2.3.1,requests,websockets,pyjwt,certifi,openssl`
+- `orientation = landscape` y `fullscreen = 1`
+- Exclusión de `.venv`, `venv`, `logs` y `.git` del APK.
 
-# 3. Instalar las dependencias necesarias
-pip install kivy
+**Nota de peso de APK:** `src/audio/music/` suma ~27 MB (`tetrisjavasong.ogg` pesa 12.2 MB y `tetoris8bit.ogg` 7.0 MB). Para reducir el tamaño de descarga en la beta cerrada conviene recomprimir esos `.ogg` (ej. a 96–128 kbps mono/estéreo con `ffmpeg`).
 
-# 4. Iniciar la aplicación
+## 2. Windows 11 (desarrollo / testers PC)
+El entorno de Windows vive en `.venv`:
+
+```powershell
+# Instalar dependencias
+.\install_deps.bat
+
+# Ejecutar el juego
+.\.venv\Scripts\python.exe main.py
+```
+
+## 3. Linux / Pop!_OS (desarrollo / testers PC)
+El entorno de Linux vive en `venv` (separado del `.venv` de Windows en equipos dual-boot):
+
+```bash
+# Instalar dependencias
+bash install_deps.sh
+source venv/bin/activate
+
+# Arranque estándar
 python main.py
+```
+
+Si en equipos híbridos Intel + NVIDIA (Pop!_OS) la ventana abre sin video / pantalla negra, prueba en este orden:
+
+```bash
+# 1. Modo software (X11 + LLVMpipe)
+LBSB_SOFTWARE_GL=1 python main.py
+
+# 2. Forzar X11 con hardware
+SDL_VIDEODRIVER=x11 python main.py
+
+# 3. Forzar GPU NVIDIA (PRIME)
+__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia python main.py
+```
+
+## 4. Pruebas automatizadas
+Para ejecutar la suite local sin spam de audio en consola:
+
+```bash
+LBSB_NO_AUDIO=1 python test_server_security.py
+LBSB_NO_AUDIO=1 python test_smoke_all_cards.py
+LBSB_NO_AUDIO=1 python test_ai_vs_ai_headless.py
+```

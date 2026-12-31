@@ -10,12 +10,73 @@ from src.infrastructure.loaders.card_loader import CardLoader
 from src.domain.audio_manager import AudioManager
 
 class GameState:
+    DUAL_PAIRS = {
+        69: (8, 9, "Naty", "Ami"),
+        86: (17, 13, "Richi", "Emi"),
+        87: (22, 16, "Rin", "Martina"),
+        89: (19, 20, "Camila", "Ariana"),
+        110: (18, 26, "Margarita", "Helen"),
+        111: (5, 31, "Joel", "Bichots"),
+        117: (28, 30, "Cristóbal", "Josefa A"),
+        159: (13, 14, "Emi", "Sofi"),
+        172: (167, 5, "Yotnier", "Joel"),
+        176: (20, 18, "Ariana", "Margarita"),
+        180: (7, 179, "Dante", "Isabella"),
+        185: (31, 4, "Bichots", "Melsizis"),
+    }
+    EVOLUTIONS = {
+        88: (7, "Dante"),
+        106: (22, "Rin"),
+        107: (57, "Ami (Presidenta)"),
+        108: (11, "Ale"),
+        109: (68, "Dante (Yukata)"),
+        120: (4, "Melsizis"),
+        131: (6, "Vicente"),
+        140: (59, "Crisby (Airsoft)"),
+        160: (27, "Dario"),
+        175: (56, "Margarita (Vintage)"),
+    }
+
+    def compute_sync_hash(self) -> str:
+        """Retorna un checksum corto determinista del estado visible para detectar desincronización online."""
+        import hashlib
+        import json as _json
+
+        units = []
+        for y in range(self.board.height):
+            for x in range(self.board.width):
+                u = self.board.get_unit_at(x, y)
+                if u is not None:
+                    units.append([
+                        x, y,
+                        int(getattr(u, "id", 0)),
+                        int(getattr(u, "owner_id", -1)),
+                        int(getattr(u, "health", 0)),
+                        int(getattr(u, "attack", 0)),
+                    ])
+
+        snapshot = {
+            "turn": int(getattr(self, "turn", 1)),
+            "active": int(getattr(self, "current_player_id", 0)),
+            "players": [
+                {
+                    "id": int(p.id),
+                    "hp": int(p.health),
+                    "e": int(p.current_energy),
+                    "em": int(p.max_energy),
+                    "h": len(p.hand),
+                    "d": len(p.deck),
+                }
+                for p in self.players
+            ],
+            "units": units,
+        }
+        raw = _json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()[:16]
+
     def __init__(self, players: List[Player], deck1, deck2, seed=None, base_hp=80, opening_hand_p1=None, first_player_id=None):
         import random
-        if seed is not None:
-            random.seed(seed)
-        else:
-            random.seed(None)
+        self.rng = random.Random(seed)
             
         self.players = players
         self.board = Board(width=6, height=5) # El tablero se inicia limpio (vacío)
@@ -51,12 +112,12 @@ class GameState:
                     )
                     if idx_match is not None and len(p.hand) < 10:
                         p.hand.append(p.deck.pop(idx_match))
-                p.shuffle_deck()
+                p.shuffle_deck(self.rng)
                 while len(p.hand) < 4 and p.deck:
                     p.hand.append(p.deck.pop(0))
             else:
                 # Mezclar mazo
-                p.shuffle_deck()
+                p.shuffle_deck(self.rng)
                 
                 # Robar 4 cartas (Mano Inicial)
                 for _ in range(4):
@@ -66,11 +127,8 @@ class GameState:
         # --- Sorteo de turno inicial (Coin Flip o Determinista en Tutorial) ---
         if first_player_id is not None:
             self.coin_flip_winner = int(first_player_id)
-        elif seed is not None:
-            rng = random.Random(seed)
-            self.coin_flip_winner = rng.choice([0, 1])
         else:
-            self.coin_flip_winner = random.choice([0, 1])
+            self.coin_flip_winner = self.rng.choice([0, 1])
 
         self.first_player_id = self.coin_flip_winner
         self.current_player_id = self.coin_flip_winner
@@ -354,31 +412,8 @@ class GameState:
                 return False
                 
             if card.card_type.lower() == 'unit':
-                dual_pairs = {
-                    69: (8, 9, "Naty", "Ami"),
-                    86: (17, 13, "Richi", "Emi"),
-                    87: (22, 16, "Rin", "Martina"),
-                    89: (19, 20, "Camila", "Ariana"),
-                    110: (18, 26, "Margarita", "Helen"),
-                    111: (5, 31, "Joel", "Bichots"),
-                    117: (28, 30, "Cristóbal", "Josefa A"),
-                    159: (13, 14, "Emi", "Sofi"),
-                    172: (167, 5, "Yotnier", "Joel"),
-                    176: (20, 18, "Ariana", "Margarita"),
-                    180: (7, 179, "Dante", "Isabella")
-                }
-                evolution = {
-                    88: (7, "Dante"),  # 88 evoluciona de 7 (Dante)
-                    106: (22, "Rin"),
-                    107: (57, "Ami (Presidenta)"),
-                    108: (11, "Ale"),
-                    109: (68, "Dante (Yukata)"),
-                    120: (4, "Melsizis"),
-                    131: (6, "Vicente"),
-                    140: (59, "Crisby (Airsoft)"),
-                    160: (27, "Dario"),
-                    175: (56, "Margarita (Vintage)")
-                }
+                dual_pairs = self.DUAL_PAIRS
+                evolution = self.EVOLUTIONS
                 card_id_int = int(card.id)
 
                 # --- CASO A: FUSIONES DUALES ---
@@ -666,6 +701,21 @@ class GameState:
             if int(unit.id) == 176 and getattr(unit, 'zona_foco_used_this_turn', False):
                 print(f">> [!] {unit.name} ya proyectó una Zona Foco en este turno.")
                 return False
+
+            # 6. Nico (25): no activable si ya está inmóvil
+            if int(unit.id) == 25 and getattr(unit, 'immobile_turns', 0) > 0:
+                print(f">> [!] {unit.name} no puede activar su habilidad mientras esté inmóvil.")
+                return False
+
+            # 7. Crisby Airsoft (59): no activable si ya se movió
+            if int(unit.id) == 59 and getattr(unit, 'has_moved', False):
+                print(f">> [!] {unit.name} no puede activar su habilidad después de moverse.")
+                return False
+
+            # 8. Stefano (12): requiere más de 1 PV para sacrificar
+            if int(unit.id) == 12 and getattr(unit, 'health', 0) <= 1:
+                print(f">> [!] {unit.name} no tiene suficiente vida para activar su habilidad.")
+                return False
                 
             return True
             
@@ -711,31 +761,8 @@ class GameState:
             player.current_energy -= final_cost
             
             if card.card_type.lower() == 'unit':
-                dual_pairs = {
-                    69: (8, 9, "Naty", "Ami"),
-                    86: (17, 13, "Richi", "Emi"),
-                    87: (22, 16, "Rin", "Martina"),
-                    89: (19, 20, "Camila", "Ariana"),
-                    110: (18, 26, "Margarita", "Helen"),
-                    111: (5, 31, "Joel", "Bichots"),
-                    117: (28, 30, "Cristóbal", "Josefa A"),
-                    159: (13, 14, "Emi", "Sofi"),
-                    172: (167, 5, "Yotnier", "Joel"),
-                    176: (20, 18, "Ariana", "Margarita"),
-                    180: (7, 179, "Dante", "Isabella")
-                }
-                evolution = {
-                    88: (7, "Dante"),  # ID 88 evoluciona sobre ID 7
-                    106: (22, "Rin"),
-                    107: (57, "Ami (Presidenta)"),
-                    108: (11, "Ale"),
-                    109: (68, "Dante (Yukata)"),
-                    120: (4, "Melsizis"),
-                    131: (6, "Vicente"),
-                    140: (59, "Crisby (Airsoft)"),
-                    160: (27, "Dario"),
-                    175: (56, "Margarita (Vintage)")
-                }
+                dual_pairs = self.DUAL_PAIRS
+                evolution = self.EVOLUTIONS
                 card_id_int = int(card.id)
 
                 # --- 1. CASO FUSIÓN DUAL ---

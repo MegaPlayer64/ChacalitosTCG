@@ -54,6 +54,9 @@ call :install_dep "fastapi"            "FastAPI           (servidor REST)"
 call :install_dep "uvicorn[standard]"  "uvicorn           (servidor ASGI para FastAPI)"
 call :install_dep "pydantic"           "pydantic          (validacion de datos)"
 call :install_dep "passlib[bcrypt]"    "passlib[bcrypt]   (hashing de contrasenas)"
+call :install_dep "websockets"         "websockets        (cliente WebSocket online)"
+call :install_dep "gspread"            "gspread           (Google Sheets legacy)"
+call :install_dep "oauth2client"       "oauth2client      (auth OAuth para Google Sheets)"
 
 :: ---- Resumen ----
 echo.

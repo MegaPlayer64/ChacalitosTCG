@@ -60,7 +60,7 @@ class OnlineLobbyScreen(Screen):
             text="[b]LOBBY MULTIJUGADOR[/b]",
             markup=True,
             font_size='24sp',
-            color=(0, 0, 0, 1),
+            color=(0.95, 0.97, 1, 1),
             halign='left',
             valign='middle',
         )
@@ -69,7 +69,7 @@ class OnlineLobbyScreen(Screen):
             text="Estado: Desconectado",
             markup=True,
             font_size='14sp',
-            color=(0.15, 0.15, 0.15, 1),
+            color=(0.85, 0.90, 0.96, 1),
             halign='left',
             valign='middle',
         )
@@ -82,7 +82,7 @@ class OnlineLobbyScreen(Screen):
             text="[b]Temporada:[/b] Modo Invitado\nInicia sesión para Ranked",
             markup=True,
             font_size='13sp',
-            color=(0.1, 0.1, 0.35, 1),
+            color=(0.68, 0.84, 1, 1),
             halign='right',
             valign='middle',
             size_hint_x=0.4,
@@ -94,18 +94,20 @@ class OnlineLobbyScreen(Screen):
         # 2. Barra de Configuración (Servidor / Nombre / Mazo / Conexión / Volver)
         bar_config = BoxLayout(orientation='horizontal', size_hint_y=None, height=44, spacing=8)
         self.input_server = TextInput(
-            text=DEFAULT_WS_URL,
-            hint_text="Servidor WS",
+            text=OnlineController.build_ws_url(CloudSyncManager.SERVER_URL),
+            hint_text="Servidor WS (auto)",
             font_size='13sp',
             multiline=False,
             size_hint_x=0.28,
+            readonly=True,
         )
         self.input_name = TextInput(
-            text="Jugador1",
-            hint_text="Nombre",
+            text=CloudSyncManager.get_current_user() if CloudSyncManager.is_logged_in() else "Invitado",
+            hint_text="Nombre (auto)",
             font_size='13sp',
             multiline=False,
             size_hint_x=0.18,
+            readonly=True,
         )
         self.spn_deck = Spinner(
             text="Sin mazos guardados",
@@ -465,10 +467,14 @@ class OnlineLobbyScreen(Screen):
         else:
             self.spn_deck.text = "Sin mazos guardados"
 
+        # Tomar automáticamente la URL del servidor cloud y el usuario registrado
+        auto_ws = OnlineController.build_ws_url(CloudSyncManager.SERVER_URL)
+        self.input_server.text = auto_ws
         self._sincronizar_url_cloud()
 
         if CloudSyncManager.is_logged_in():
             self.input_name.text = CloudSyncManager.get_current_user()
+            self.input_name.readonly = True
             self.refrescar_competitivo()
             self.refrescar_amigos()
             if not self.online_controller.connected:
@@ -476,6 +482,9 @@ class OnlineLobbyScreen(Screen):
             else:
                 self._actualizar_boton_conexion()
         else:
+            self.input_name.readonly = False
+            if not self.input_name.text.strip() or self.input_name.text.strip() == "Jugador1":
+                self.input_name.text = "Invitado"
             self.lbl_season_badge.text = "[b]Sesión:[/b] Invitado\nSalas privadas disponibles"
             self.lbl_ranked_info.text = "[b]Modo Invitado[/b]\nInicia sesión en el Menú para Ranked y Amigos."
             self.refrescar_leaderboard_solo()
@@ -483,7 +492,7 @@ class OnlineLobbyScreen(Screen):
             self._actualizar_boton_conexion()
 
     def _sincronizar_url_cloud(self):
-        server_txt = (self.input_server.text or "").strip() or DEFAULT_WS_URL
+        server_txt = (self.input_server.text or "").strip() or OnlineController.build_ws_url(CloudSyncManager.SERVER_URL)
         http_url = OnlineController.build_http_url(server_txt)
         CloudSyncManager.set_server_url(http_url)
 
@@ -579,7 +588,8 @@ class OnlineLobbyScreen(Screen):
         self._pending_ws_action = None
         self._set_waiting_state(False)
         self._actualizar_boton_conexion()
-        self.lbl_estado.text = "[color=cc2222]Estado: Error de conexión con el servidor.[/color]"
+        detalle = (error_msg or "desconocido").strip().replace("[", "(").replace("]", ")")[:110]
+        self.lbl_estado.text = f"[color=ff6666]Estado: Error WS — {detalle}[/color]"
 
     def _actualizar_boton_conexion(self):
         if self.online_controller.connected:

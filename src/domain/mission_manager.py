@@ -153,6 +153,12 @@ class MissionManager:
             perfil["active_missions"] = active
             cls._save_profile(perfil, profile_path)
 
+        try:
+            from src.domain.season_mission_manager import SeasonMissionManager
+            SeasonMissionManager.track_damage(player_id, amount, tags=tags, profile_path=profile_path)
+        except Exception:
+            pass
+
     @classmethod
     def track_heal(cls, player_id, amount, tags=None, profile_path=None):
         """
@@ -179,6 +185,12 @@ class MissionManager:
         if changed:
             perfil["active_missions"] = active
             cls._save_profile(perfil, profile_path)
+
+        try:
+            from src.domain.season_mission_manager import SeasonMissionManager
+            SeasonMissionManager.track_heal(player_id, amount, tags=tags, profile_path=profile_path)
+        except Exception:
+            pass
 
     @classmethod
     def track_kill(cls, killer_player_id, killer_tags=None, victim_tags=None, profile_path=None):
@@ -215,6 +227,12 @@ class MissionManager:
         if changed:
             perfil["active_missions"] = active
             cls._save_profile(perfil, profile_path)
+
+        try:
+            from src.domain.season_mission_manager import SeasonMissionManager
+            SeasonMissionManager.track_kill(killer_player_id, killer_tags=killer_tags, profile_path=profile_path)
+        except Exception:
+            pass
 
     @classmethod
     def claim_reward(cls, mission_id, profile_path=None):

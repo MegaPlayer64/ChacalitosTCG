@@ -529,3 +529,91 @@ class CardWidget(RelativeLayout):
                 self._lbl_ability.texture_size[1] + 4,
                 self._ability_scroll.height,
             )
+
+
+class CardBackWidget(RelativeLayout):
+    """Dorso de carta TCG con la misma proporción 621x925, diseño invertido y logo del juego."""
+
+    BASE_WIDTH = 621.0
+    BASE_HEIGHT = 925.0
+    ASPECT_RATIO = BASE_WIDTH / BASE_HEIGHT
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
+        self._frame = RelativeLayout(size_hint=(None, None))
+        self.add_widget(self._frame)
+
+        with self._frame.canvas.before:
+            self._border_color = Color(0.58, 0.50, 0.85, 1.0)
+            self._outer_rect = RoundedRectangle(pos=(0, 0), size=(100, 150), radius=[18])
+            self._bg_color = Color(0.09, 0.11, 0.17, 1.0)
+            self._inner_rect = RoundedRectangle(pos=(4, 4), size=(92, 142), radius=[14])
+            self._deco_color = Color(0.76, 0.68, 0.96, 0.45)
+            self._deco_line = Line(rounded_rectangle=(10, 10, 80, 130, 10), width=1.4)
+
+        logo_path = self._resolve_logo_path()
+        self._logo = Image(
+            source=logo_path or "",
+            allow_stretch=True,
+            keep_ratio=True,
+            size_hint=(None, None),
+            opacity=1.0 if logo_path else 0.0,
+        )
+        self._frame.add_widget(self._logo)
+
+        self.bind(pos=self._update_layout, size=self._update_layout)
+        self._update_layout()
+
+    @staticmethod
+    def _resolve_logo_path() -> str:
+        import os
+        from src.infrastructure.path_manager import PathManager
+
+        for rel in ("images/app_icon.png", "images/BetaLogo.png"):
+            candidate = PathManager.get_asset_path(rel)
+            if os.path.exists(candidate):
+                return candidate
+            alt = PathManager.get_asset_path(os.path.join("src", rel))
+            if os.path.exists(alt):
+                return alt
+        return ""
+
+    def _update_layout(self, *args):
+        cw, ch = self.size
+        if cw <= 0 or ch <= 0:
+            return
+
+        frame_h = min(ch, cw / self.ASPECT_RATIO)
+        frame_w = frame_h * self.ASPECT_RATIO
+        frame_x = (cw - frame_w) * 0.5
+        frame_y = (ch - frame_h) * 0.5
+
+        self._frame.size = (frame_w, frame_h)
+        self._frame.pos = (frame_x, frame_y)
+
+        border = max(2.0, frame_w * 0.022)
+        outer_r = max(6.0, frame_w * 0.055)
+        inner_r = max(4.0, outer_r - border * 0.6)
+
+        self._outer_rect.pos = (0, 0)
+        self._outer_rect.size = (frame_w, frame_h)
+        self._outer_rect.radius = [outer_r]
+
+        self._inner_rect.pos = (border, border)
+        self._inner_rect.size = (max(0, frame_w - 2 * border), max(0, frame_h - 2 * border))
+        self._inner_rect.radius = [inner_r]
+
+        inset = max(5.0, border + frame_w * 0.045)
+        self._deco_line.rounded_rectangle = (
+            inset,
+            inset,
+            max(0, frame_w - 2 * inset),
+            max(0, frame_h - 2 * inset),
+            max(3.0, inner_r * 0.75),
+        )
+        self._deco_line.width = max(1.0, frame_w * 0.008)
+
+        logo_size = frame_w * 0.68
+        self._logo.size = (logo_size, logo_size)
+        self._logo.pos = ((frame_w - logo_size) * 0.5, (frame_h - logo_size) * 0.5)

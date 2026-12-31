@@ -4,6 +4,7 @@ import os
 from collections import Counter
 
 from kivy.clock import Clock
+from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -29,13 +30,13 @@ class ItemColeccionWidget(ButtonBehavior, BoxLayout):
     def __init__(self, card_id, **kwargs):
         kwargs.setdefault("orientation", "horizontal")
         kwargs.setdefault("size_hint_y", None)
-        kwargs.setdefault("height", 82)
-        kwargs.setdefault("padding", [4, 4, 4, 4])
-        kwargs.setdefault("spacing", 6)
+        kwargs.setdefault("height", dp(82))
+        kwargs.setdefault("padding", [dp(4), dp(4), dp(4), dp(4)])
+        kwargs.setdefault("spacing", dp(6))
         super().__init__(**kwargs)
         self.card_id = card_id
 
-        self.thumb_art = CardArtWidget(card_id=card_id, size_hint=(None, 1), width=54)
+        self.thumb_art = CardArtWidget(card_id=card_id, size_hint=(None, 1), width=dp(54))
         self.add_widget(self.thumb_art)
 
         self.lbl_info = Label(
@@ -58,8 +59,8 @@ class FilaCartaMazo(BoxLayout):
         super().__init__(
             orientation="horizontal",
             size_hint_y=None,
-            height=42,
-            spacing=4,
+            height=dp(42),
+            spacing=dp(4),
             **kwargs,
         )
         self.card_id = card_id
@@ -72,7 +73,7 @@ class FilaCartaMazo(BoxLayout):
             background_normal="",
             halign="left",
             valign="middle",
-            padding=(10, 0),
+            padding=(dp(10), 0),
         )
         btn_carta.bind(size=btn_carta.setter("text_size"))
         apply_card_theme(widget=btn_carta, rarity=rareza, card_type=tipo)
@@ -117,10 +118,10 @@ class PantallaDeckBuilder(Screen):
         self._widgets_coleccion = {}
         self._confirmar_limpiar = False
 
-        layout_global = BoxLayout(orientation="vertical", padding=10, spacing=8)
+        layout_global = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
 
         # --- 1. ENCABEZADO: Selector de Mazo, Nombre y Contador ---
-        layout_header = BoxLayout(orientation="horizontal", size_hint_y=0.075, spacing=8)
+        layout_header = BoxLayout(orientation="horizontal", size_hint_y=0.075, spacing=dp(8))
 
         self.spn_mazos = Spinner(
             text="Mazos guardados",
@@ -152,16 +153,16 @@ class PantallaDeckBuilder(Screen):
         layout_global.add_widget(layout_header)
 
         # --- 2. ÁREA CENTRAL (3 COLUMNAS) ---
-        layout_columnas = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=0.83)
+        layout_columnas = BoxLayout(orientation="horizontal", spacing=dp(8), size_hint_y=0.83)
 
         # Columna Izquierda: Colección Disponible con Búsqueda y Filtros
-        col_izquierda = BoxLayout(orientation="vertical", size_hint_x=0.41, spacing=5)
+        col_izquierda = BoxLayout(orientation="vertical", size_hint_x=0.41, spacing=dp(4))
         col_izquierda.add_widget(
-            Label(text="Mi Colección (1 clic = añadir copia)", size_hint_y=0.045, font_size="13sp", bold=True)
+            Label(text="Mi Colección (1 clic = añadir copia)", size_hint_y=0.045, font_size="12sp", bold=True)
         )
 
         # Fila 1 de filtros: Buscador + Orden
-        filtros_fila_1 = BoxLayout(orientation="horizontal", spacing=4, size_hint_y=0.065)
+        filtros_fila_1 = BoxLayout(orientation="horizontal", spacing=dp(4), size_hint_y=0.065)
         self.txt_buscar = TextInput(
             hint_text="🔍 Buscar nombre o #ID...",
             multiline=False,
@@ -183,7 +184,7 @@ class PantallaDeckBuilder(Screen):
         col_izquierda.add_widget(filtros_fila_1)
 
         # Fila 2 de filtros: Tipo + Temática + Tag
-        filtros_fila_2 = BoxLayout(orientation="horizontal", spacing=4, size_hint_y=0.065)
+        filtros_fila_2 = BoxLayout(orientation="horizontal", spacing=dp(4), size_hint_y=0.065)
 
         self.spn_tipo = Spinner(
             text="Tipo: Todos",
@@ -214,26 +215,26 @@ class PantallaDeckBuilder(Screen):
         filtros_fila_2.add_widget(self.spn_tag)
         col_izquierda.add_widget(filtros_fila_2)
 
-        scroll_coleccion = ScrollView(size_hint_y=0.825, scroll_distance=8, scroll_timeout=180)
-        self.grilla_coleccion = GridLayout(cols=2, spacing=5, size_hint_y=None)
+        scroll_coleccion = ScrollView(size_hint_y=0.825, scroll_distance=dp(8), scroll_timeout=180)
+        self.grilla_coleccion = GridLayout(cols=2, spacing=dp(5), size_hint_y=None)
         self.grilla_coleccion.bind(minimum_height=self.grilla_coleccion.setter("height"))
         scroll_coleccion.add_widget(self.grilla_coleccion)
         col_izquierda.add_widget(scroll_coleccion)
 
         # Columna Central: Cartas en el Mazo (Agrupadas)
-        col_central = BoxLayout(orientation="vertical", size_hint_x=0.30, spacing=5)
+        col_central = BoxLayout(orientation="vertical", size_hint_x=0.30, spacing=dp(4))
         col_central.add_widget(
-            Label(text="Cartas en el Mazo (Clic: -1 | +: añadir)", size_hint_y=0.045, font_size="13sp", bold=True)
+            Label(text="Cartas en el Mazo (Clic: -1 | +: añadir)", size_hint_y=0.045, font_size="12sp", bold=True)
         )
-        scroll_mazo = ScrollView(size_hint_y=0.955, scroll_distance=8, scroll_timeout=180)
-        self.lista_mazo_visual = GridLayout(cols=1, spacing=4, size_hint_y=None)
+        scroll_mazo = ScrollView(size_hint_y=0.955, scroll_distance=dp(8), scroll_timeout=180)
+        self.lista_mazo_visual = GridLayout(cols=1, spacing=dp(4), size_hint_y=None)
         self.lista_mazo_visual.bind(minimum_height=self.lista_mazo_visual.setter("height"))
         scroll_mazo.add_widget(self.lista_mazo_visual)
         col_central.add_widget(scroll_mazo)
 
         # Columna Derecha: Panel Informativo + Sinergias
-        col_derecha = BoxLayout(orientation="vertical", size_hint_x=0.29, spacing=6)
-        col_derecha.add_widget(Label(text="🔍 Detalles de la Carta", size_hint_y=0.05, bold=True))
+        col_derecha = BoxLayout(orientation="vertical", size_hint_x=0.29, spacing=dp(5))
+        col_derecha.add_widget(Label(text="🔍 Detalles de la Carta", size_hint_y=0.05, font_size="12sp", bold=True))
 
         self.preview_art_detalle = CardArtWidget(size_hint_y=0.32, is_detail=True)
         col_derecha.add_widget(self.preview_art_detalle)
@@ -634,11 +635,21 @@ class PantallaDeckBuilder(Screen):
             )
             self.lista_mazo_visual.add_widget(fila)
 
+        from collections import Counter as _Counter
         total_cartas = len(self.mazo_actual_ids)
         coste_promedio = (suma_costes / total_cartas) if total_cartas > 0 else 0.0
-        color_tam = "69f0ae" if total_cartas == 40 else ("ffd54f" if total_cartas >= 25 else "ffffff")
+        excede_copias = any(cnt > 4 for cnt in _Counter(self.mazo_actual_ids).values())
+        color_tam = "69f0ae" if (total_cartas == 40 and not excede_copias) else ("ff5252" if excede_copias else ("ffd54f" if total_cartas >= 25 else "ffffff"))
+        if excede_copias:
+            estado_ranked = "[color=ff5252]⚠ Máx 4 copias[/color]"
+        elif total_cartas == 40:
+            estado_ranked = "[color=69f0ae]✓ Ranked[/color]"
+        elif total_cartas < 40:
+            estado_ranked = f"[color=ffab40]Faltan {40 - total_cartas} (Ranked)[/color]"
+        else:
+            estado_ranked = f"[color=ff5252]Sobran {total_cartas - 40} (Ranked)[/color]"
         self.lbl_contador_mazo.text = (
-            f"Mazo: [color={color_tam}]{total_cartas} / 40[/color]  |  ⚡ Prom: {coste_promedio:.1f}E"
+            f"Mazo: [color={color_tam}]{total_cartas} / 40[/color]  |  ⚡ {coste_promedio:.1f}E  |  {estado_ranked}"
         )
 
         if not conteo_tags:

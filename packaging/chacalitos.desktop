@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Chacalitos TCG
+Comment=Juego de cartas coleccionables 1v1 en Python y Kivy
+Exec=sh -c 'cd "$(dirname "$1")" && ./ChacalitosTCG' _ %k
+Icon=app_icon.png
+Terminal=false
+Type=Application
+Categories=Game;CardGame;

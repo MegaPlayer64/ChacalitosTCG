@@ -3,6 +3,7 @@ import json
 import os
 from kivy.clock import Clock
 from kivy.graphics import Color, RoundedRectangle
+from kivy.metrics import dp
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -53,10 +54,10 @@ class ModalDetalleCarta(ModalView):
             self.color_header = "[color=88ccff]"
             self.tipo_legible = "Unidad"
 
-        layout_contenido = BoxLayout(orientation="vertical", padding=16, spacing=8)
+        layout_contenido = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(8))
         with layout_contenido.canvas.before:
             Color(0.09, 0.11, 0.16, 0.98)
-            self._bg_rect = RoundedRectangle(pos=layout_contenido.pos, size=layout_contenido.size, radius=[14])
+            self._bg_rect = RoundedRectangle(pos=layout_contenido.pos, size=layout_contenido.size, radius=[dp(14)])
         layout_contenido.bind(
             pos=lambda inst, val: setattr(self._bg_rect, "pos", val),
             size=lambda inst, val: setattr(self._bg_rect, "size", val),
@@ -87,7 +88,7 @@ class ModalDetalleCarta(ModalView):
 
         # Barra de Fabricación con Esencia
         self.costo_craft = CraftSystem.obtener_costo_fabricacion(rareza) if tipo != "Ficha" else None
-        craft_bar = BoxLayout(orientation="horizontal", spacing=10, size_hint_y=0.11)
+        craft_bar = BoxLayout(orientation="horizontal", spacing=dp(8), size_hint_y=0.11)
 
         self.lbl_craft_feedback = Label(
             text=f"✨ Tu Esencia: [b]{self.esencia_actual}[/b]",
@@ -189,9 +190,9 @@ class TarjetaAlbum(ButtonBehavior, BoxLayout):
         super().__init__(
             orientation="vertical",
             size_hint_y=None,
-            height=210,
-            padding=6,
-            spacing=3,
+            height=dp(200),
+            padding=dp(6),
+            spacing=dp(3),
             **kwargs,
         )
         self.datos_carta = datos_carta
@@ -277,7 +278,7 @@ class PantallaInventario(Screen):
         self._mapa_tematicas_csv = {}
         self.esencia_actual = 0
 
-        layout_principal = BoxLayout(orientation="vertical", padding=10, spacing=8)
+        layout_principal = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
 
         # 1. Header con recursos y progreso del álbum
         self.lbl_titulo = Label(
@@ -290,7 +291,7 @@ class PantallaInventario(Screen):
         layout_principal.add_widget(self.lbl_titulo)
 
         # 2. Barra de Filtros — Fila 1 (Búsqueda, Orden y Modo de Cartas Faltantes)
-        fila_filtros_1 = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=0.065)
+        fila_filtros_1 = BoxLayout(orientation="horizontal", spacing=dp(6), size_hint_y=0.065)
 
         self.txt_buscar = TextInput(
             hint_text="🔍 Buscar carta por nombre o #ID...",
@@ -323,7 +324,7 @@ class PantallaInventario(Screen):
         layout_principal.add_widget(fila_filtros_1)
 
         # 3. Barra de Filtros — Fila 2 (Tipo, Temática y Tag/Grupo)
-        fila_filtros_2 = BoxLayout(orientation="horizontal", spacing=8, size_hint_y=0.065)
+        fila_filtros_2 = BoxLayout(orientation="horizontal", spacing=dp(6), size_hint_y=0.065)
 
         self.spn_tipo = Spinner(
             text="Tipo: Todos",

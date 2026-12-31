@@ -1,20 +1,27 @@
 import os
+import re
+import secrets
 import threading
 from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.graphics import Color, RoundedRectangle
+from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
+from kivy.uix.popup import Popup
 from kivy.uix.screenmanager import Screen
+from kivy.uix.textinput import TextInput
 
 from server.cloud_sync import CloudSyncManager
 from src.domain.audio_manager import AudioManager
 from src.domain.grid_background import FondoCuadriculado
 from src.infrastructure.path_manager import PathManager
 from src.interfaces.widgets.dialogue_overlay import DialogueOverlay
+
+_USERNAME_RE = re.compile(r"^[a-z0-9_.-]{3,24}$")
 
 
 def resolver_logo_seguro() -> str | None:
@@ -35,9 +42,15 @@ class MenuPrincipal(Screen):
         print("   [MenuPrincipal] -> Inicio __init__")
         super().__init__(**kwargs)
         self.menu_jugar_abierto = False
+        self._season_rewards_checked_for_user = None
+        self._first_run_prompted = False
+        self._calendar_checked_this_run = False
+        self._popup_onboarding = None
+        self._popup_recompensa_temp = None
+        self._popup_calendario_auto = None
 
         # Layout principal de toda la pantalla (Vertical)
-        layout_global = BoxLayout(orientation='vertical', padding=[24, 14, 24, 12], spacing=12)
+        layout_global = BoxLayout(orientation='vertical', padding=[dp(16), dp(10), dp(16), dp(10)], spacing=dp(8))
 
         # Fondo cuadriculado interactivo
         fondo_grilla = FondoCuadriculado()
@@ -49,22 +62,22 @@ class MenuPrincipal(Screen):
         barra_superior = BoxLayout(
             orientation='horizontal',
             size_hint_y=None,
-            height=46,
-            spacing=10,
+            height=dp(48),
+            spacing=dp(8),
         )
 
         # -- Grupo Izquierdo: Accesos rápidos compactos por icono --
         layout_iconos_rapidos = BoxLayout(
             orientation='horizontal',
             size_hint_x=None,
-            width=214,
-            spacing=8,
+            width=dp(260),
+            spacing=dp(6),
         )
 
         btn_misiones = Button(
             text="📋\n[size=10sp]Misiones[/size]",
             markup=True,
-            font_size='15sp',
+            font_size='14sp',
             halign='center',
             valign='middle',
             background_color=(0.18, 0.52, 0.74, 1),
@@ -72,7 +85,7 @@ class MenuPrincipal(Screen):
         btn_pase = Button(
             text="🏆\n[size=10sp]Pase[/size]",
             markup=True,
-            font_size='15sp',
+            font_size='14sp',
             halign='center',
             valign='middle',
             background_color=(0.82, 0.52, 0.12, 1),
@@ -80,7 +93,7 @@ class MenuPrincipal(Screen):
         self.btn_calendario = Button(
             text="📅\n[size=10sp]Calendario[/size]",
             markup=True,
-            font_size='15sp',
+            font_size='14sp',
             halign='center',
             valign='middle',
             background_color=(0.22, 0.55, 0.35, 1),
@@ -98,14 +111,14 @@ class MenuPrincipal(Screen):
         # -- Grupo Derecho: Estado Cloud / Sesión --
         self.layout_auth = BoxLayout(
             orientation='horizontal',
-            spacing=8,
-            padding=[0, 4, 0, 4],
+            spacing=dp(8),
+            padding=[0, dp(4), 0, dp(4)],
         )
 
         self.lbl_auth_status = Label(
             text="⚪ Modo Local",
             markup=True,
-            font_size='13sp',
+            font_size='12sp',
             halign='right',
             valign='middle',
         )
@@ -115,7 +128,7 @@ class MenuPrincipal(Screen):
             text="🔑 Iniciar Sesión",
             font_size='12sp',
             size_hint=(None, None),
-            size=(135, 36),
+            size=(dp(140), dp(40)),
             background_color=(0.2, 0.5, 0.8, 1),
         )
         self.btn_auth_action.bind(on_release=self.accion_auth_boton)
@@ -124,7 +137,7 @@ class MenuPrincipal(Screen):
             text="⚙️",
             font_size='14sp',
             size_hint=(None, None),
-            size=(36, 36),
+            size=(dp(40), dp(40)),
             background_color=(0.3, 0.35, 0.4, 1),
         )
         self.btn_account_manage.bind(on_release=lambda x: self.cambiar_pantalla('login_screen'))
@@ -175,49 +188,49 @@ class MenuPrincipal(Screen):
         # -- Columna Principal de Navegación (6 botones limpios) --
         self.panel_principal = BoxLayout(
             orientation='vertical',
-            spacing=7,
+            spacing=dp(7),
             size_hint_x=0.48,
         )
 
         self.btn_jugar_principal = Button(
             text="⚔️  JUGAR   ▸",
-            font_size='17sp',
+            font_size='16sp',
             bold=True,
             size_hint_y=None,
-            height=44,
+            height=dp(44),
             background_color=(0.20, 0.58, 0.88, 1),
         )
         self.btn_tutorial_principal = Button(
             text="🎓  TUTORIAL (Lección 0/4)",
-            font_size='14sp',
+            font_size='13sp',
             bold=True,
             size_hint_y=None,
-            height=40,
+            height=dp(40),
             background_color=(0.16, 0.62, 0.46, 1),
         )
         self.btn_mazos = Button(
             text="🃏  COLECCIÓN Y MAZOS",
-            font_size='14sp',
+            font_size='13sp',
             size_hint_y=None,
-            height=40,
+            height=dp(40),
         )
         self.btn_gacha = Button(
             text="🛒  TIENDA / BANNERS",
-            font_size='14sp',
+            font_size='13sp',
             size_hint_y=None,
-            height=40,
+            height=dp(40),
         )
         btn_opciones = Button(
             text="⚙️  OPCIONES",
-            font_size='14sp',
+            font_size='13sp',
             size_hint_y=None,
-            height=38,
+            height=dp(38),
         )
         btn_salir = Button(
             text="🚪  SALIR",
-            font_size='14sp',
+            font_size='13sp',
             size_hint_y=None,
-            height=36,
+            height=dp(36),
             background_color=(0.55, 0.22, 0.22, 1),
         )
 
@@ -434,6 +447,8 @@ class MenuPrincipal(Screen):
         self.actualizar_boton_calendario()
         self.actualizar_boton_tutorial()
         Clock.schedule_once(self._verificar_interludio_tutorial, 0.25)
+        Clock.schedule_once(self._verificar_calendario_auto, 0.35)
+        Clock.schedule_once(self._verificar_primera_vez_y_temporada, 0.45)
 
     def actualizar_boton_tutorial(self):
         try:
@@ -567,3 +582,373 @@ class MenuPrincipal(Screen):
             self.btn_auth_action.text = "☁️ Sincronizar"
             AudioManager().play_sfx("error1")
             Clock.schedule_once(lambda dt: self.actualizar_estado_auth(), 3.0)
+
+    # -------------------------------------------------------------------------
+    # ONBOARDING (PRIMERA VEZ: CREAR CUENTA) Y RECLAMO AUTOMÁTICO DE TEMPORADA
+    # -------------------------------------------------------------------------
+    def _verificar_primera_vez_y_temporada(self, _dt):
+        """
+        1) Si el usuario no tiene sesión ni ha completado el aviso inicial, pide su
+           nombre para crear la cuenta directamente en la base de datos.
+        2) Si ya tiene sesión activa, revisa y reclama automáticamente recompensas
+           pendientes de temporadas PvP cerradas.
+        """
+        if CloudSyncManager.is_logged_in():
+            self._verificar_recompensas_temporada_auto()
+            return
+
+        if self._first_run_prompted:
+            return
+
+        try:
+            profile_path = PathManager.get_user_profile_path()
+            profile = PathManager.load_json(profile_path) or {}
+        except Exception:
+            profile = {}
+
+        if profile.get("onboarding_completed"):
+            return
+
+        self._first_run_prompted = True
+        self._mostrar_popup_crear_cuenta()
+
+    def _marcar_onboarding_completado(self):
+        try:
+            profile_path = PathManager.get_user_profile_path()
+            profile = PathManager.load_json(profile_path) or {}
+            profile["onboarding_completed"] = True
+            PathManager.save_profile_atomic(profile_path, profile)
+        except Exception as e:
+            print(f">> [MenuPrincipal] No se pudo guardar onboarding_completed: {e}")
+
+    def _mostrar_popup_crear_cuenta(self):
+        if self._popup_onboarding is not None:
+            return
+
+        root = BoxLayout(orientation='vertical', spacing=dp(10), padding=[dp(16), dp(12), dp(16), dp(12)])
+
+        lbl_intro = Label(
+            text=(
+                "[b]¡Bienvenido a Chacalitos TCG![/b]\n"
+                "[size=12sp][color=CCCCCC]Elige tu nombre de jugador para crear tu cuenta "
+                "online y guardar tu progreso en la base de datos.[/color][/size]"
+            ),
+            markup=True,
+            halign='center',
+            valign='middle',
+            size_hint_y=None,
+            height=dp(58),
+        )
+        lbl_intro.bind(size=lbl_intro.setter('text_size'))
+        root.add_widget(lbl_intro)
+
+        txt_user = TextInput(
+            multiline=False,
+            font_size='14sp',
+            size_hint_y=None,
+            height=dp(42),
+            hint_text="Usuario (3-24: letras, números, . _ -)",
+            background_color=(0.16, 0.20, 0.26, 1),
+            foreground_color=(1, 1, 1, 1),
+            cursor_color=(0.3, 0.7, 1, 1),
+        )
+        root.add_widget(txt_user)
+
+        txt_pass = TextInput(
+            password=True,
+            multiline=False,
+            font_size='14sp',
+            size_hint_y=None,
+            height=dp(42),
+            hint_text="Contraseña opcional (mín. 6 caracteres)",
+            background_color=(0.16, 0.20, 0.26, 1),
+            foreground_color=(1, 1, 1, 1),
+            cursor_color=(0.3, 0.7, 1, 1),
+        )
+        root.add_widget(txt_pass)
+
+        lbl_msg = Label(
+            text="[size=11sp][color=99ccff]Si dejas la contraseña vacía, se genera una clave segura en este dispositivo.[/color][/size]",
+            markup=True,
+            halign='center',
+            valign='middle',
+            size_hint_y=None,
+            height=dp(36),
+        )
+        lbl_msg.bind(size=lbl_msg.setter('text_size'))
+        root.add_widget(lbl_msg)
+
+        botones = BoxLayout(orientation='horizontal', spacing=dp(10), size_hint_y=None, height=dp(44))
+        btn_crear = Button(
+            text="CREAR CUENTA",
+            bold=True,
+            font_size='14sp',
+            background_color=(0.20, 0.70, 0.42, 1),
+        )
+        btn_offline = Button(
+            text="Más tarde (Offline)",
+            font_size='13sp',
+            background_color=(0.38, 0.42, 0.48, 1),
+        )
+        botones.add_widget(btn_crear)
+        botones.add_widget(btn_offline)
+        root.add_widget(botones)
+
+        popup = Popup(
+            title="Crear Cuenta de Jugador",
+            content=root,
+            size_hint=(0.82, None),
+            height=dp(320),
+            auto_dismiss=False,
+        )
+        self._popup_onboarding = popup
+
+        def _cerrar_popup():
+            self._popup_onboarding = None
+            popup.dismiss()
+
+        def _on_offline(_inst):
+            self._marcar_onboarding_completado()
+            _cerrar_popup()
+
+        def _on_crear(_inst=None):
+            nombre = txt_user.text.strip().lower()
+            pwd = txt_pass.text
+            if not _USERNAME_RE.match(nombre):
+                lbl_msg.text = "[size=12sp][color=ff6666]Usa 3-24 caracteres: letras, números, punto, guion o guion bajo.[/color][/size]"
+                return
+            if pwd and (len(pwd) < 6 or len(pwd) > 128):
+                lbl_msg.text = "[size=12sp][color=ff6666]La contraseña debe tener entre 6 y 128 caracteres.[/color][/size]"
+                return
+
+            password_final = pwd if pwd else secrets.token_urlsafe(16)
+            btn_crear.disabled = True
+            btn_offline.disabled = True
+            txt_user.disabled = True
+            txt_pass.disabled = True
+            lbl_msg.text = "[size=12sp][color=ffdd44]Creando cuenta en la base de datos...[/color][/size]"
+
+            def _tarea_registro():
+                res = CloudSyncManager.register(nombre, password_final)
+                Clock.schedule_once(lambda dt: _post_registro(res), 0)
+
+            threading.Thread(target=_tarea_registro, daemon=True).start()
+
+        def _post_registro(res: dict):
+            btn_crear.disabled = False
+            btn_offline.disabled = False
+            txt_user.disabled = False
+            txt_pass.disabled = False
+
+            if res.get("success"):
+                self._marcar_onboarding_completado()
+                AudioManager().play_sfx("draw")
+                self.actualizar_estado_auth()
+                _cerrar_popup()
+                self._verificar_recompensas_temporada_auto()
+            else:
+                err = res.get("error", "No se pudo crear la cuenta.")
+                lbl_msg.text = f"[size=12sp][color=ff6666]{err}[/color][/size]"
+                AudioManager().play_sfx("error1")
+
+        btn_crear.bind(on_release=_on_crear)
+        txt_user.bind(on_text_validate=_on_crear)
+        txt_pass.bind(on_text_validate=_on_crear)
+        btn_offline.bind(on_release=_on_offline)
+        popup.open()
+
+    def _verificar_recompensas_temporada_auto(self):
+        """Consulta y reclama automáticamente las recompensas pendientes de temporadas cerradas."""
+        user_id = CloudSyncManager.get_current_user_id()
+        if not user_id or self._season_rewards_checked_for_user == user_id:
+            return
+        self._season_rewards_checked_for_user = user_id
+
+        def _tarea_reclamo():
+            res = CloudSyncManager.get_pending_season_rewards()
+            if not res.get("success"):
+                return
+            pendientes = res.get("pending_rewards") or []
+            if not pendientes:
+                return
+
+            reclamadas = []
+            for item in pendientes:
+                sid = item.get("season_id")
+                if sid is None:
+                    continue
+                claim_res = CloudSyncManager.claim_season_reward(int(sid))
+                if claim_res.get("success") and isinstance(claim_res.get("reward"), dict):
+                    reclamadas.append(claim_res["reward"])
+
+            if reclamadas:
+                Clock.schedule_once(lambda dt: self._mostrar_popup_recompensas_temporada(reclamadas), 0)
+
+        threading.Thread(target=_tarea_reclamo, daemon=True).start()
+
+    def _mostrar_popup_recompensas_temporada(self, reclamadas: list[dict]):
+        if self._popup_recompensa_temp is not None:
+            return
+
+        total_coins = 0
+        total_tickets = 0
+        lineas = []
+        for rew in reclamadas:
+            nombre_temp = rew.get("season_name") or f"Temporada #{rew.get('season_id')}"
+            rango = rew.get("rango_alcanzado") or rew.get("highest_rango") or "Bronce"
+            pos = rew.get("rank_pos")
+            top_tier = rew.get("top_tier")
+            coins = int(rew.get("coins", 0) or 0)
+            tickets = int(rew.get("tickets", 0) or 0)
+            total_coins += coins
+            total_tickets += tickets
+
+            extra_top = f" · [color=ffd700]{top_tier} (#{pos})[/color]" if top_tier else (f" · #{pos} Mundial" if pos else "")
+            lineas.append(
+                f"• [b]{nombre_temp}[/b]\n"
+                f"  Rango máx: {rango}{extra_top}\n"
+                f"  +{coins} monedas  |  +{tickets} tickets"
+            )
+
+        resumen = "\n\n".join(lineas)
+        resumen += f"\n\n[b][color=00ff88]Total acreditado: +{total_coins} monedas y +{total_tickets} tickets[/color][/b]"
+
+        root = BoxLayout(orientation='vertical', spacing=12, padding=[16, 14, 16, 14])
+        lbl = Label(
+            text=resumen,
+            markup=True,
+            halign='center',
+            valign='middle',
+        )
+        lbl.bind(size=lbl.setter('text_size'))
+        root.add_widget(lbl)
+
+        btn_ok = Button(
+            text="¡GENIAL!",
+            bold=True,
+            size_hint_y=None,
+            height=42,
+            background_color=(0.20, 0.65, 0.42, 1),
+        )
+        root.add_widget(btn_ok)
+
+        popup = Popup(
+            title="🏆 Recompensas de Temporada PvP Reclamadas",
+            content=root,
+            size_hint=(0.64, None),
+            height=min(420, 190 + 70 * len(reclamadas)),
+            auto_dismiss=False,
+        )
+        self._popup_recompensa_temp = popup
+
+        def _cerrar(_inst):
+            self._popup_recompensa_temp = None
+            popup.dismiss()
+
+        btn_ok.bind(on_release=_cerrar)
+        AudioManager().play_sfx("draw")
+        popup.open()
+
+    # -------------------------------------------------------------------------
+    # RECLAMO AUTOMÁTICO DEL CALENDARIO SEMANAL AL ENTRAR AL JUEGO
+    # -------------------------------------------------------------------------
+    def _verificar_calendario_auto(self, _dt):
+        """Reclama automáticamente la recompensa diaria del calendario semanal si está disponible."""
+        if self._calendar_checked_this_run:
+            return
+        self._calendar_checked_this_run = True
+
+        try:
+            from src.domain.weekly_calendar_manager import WeeklyCalendarManager
+            wcm = WeeklyCalendarManager()
+            if not wcm.can_claim_today():
+                return
+            res = wcm.claim_today()
+            if res.get("success"):
+                st = wcm.get_status()
+                self.actualizar_boton_calendario()
+                self._mostrar_popup_calendario_auto(res, st)
+        except Exception as e:
+            print(f">> [MenuPrincipal] Error en reclamo automático de calendario: {e}")
+
+    def _mostrar_popup_calendario_auto(self, res: dict, status: dict):
+        if self._popup_calendario_auto is not None:
+            return
+
+        day = res.get("day", status.get("current_day", 1))
+        reward = res.get("reward", {}) or {}
+        icon = reward.get("icon", "🎁")
+        label = reward.get("label", "Recompensa diaria")
+        desc = reward.get("description", "")
+        bonus_coins = int(reward.get("bonus_coins", 0) or 0)
+        cycle = status.get("current_cycle", 1)
+        claimed_count = len(status.get("claimed_days", []))
+
+        extra = f"\n[color=ffd700][b]+{bonus_coins} Monedas extra[/b][/color]" if bonus_coins > 0 else ""
+
+        root = BoxLayout(orientation='vertical', spacing=10, padding=[18, 14, 18, 14])
+        with root.canvas.before:
+            Color(0.10, 0.16, 0.24, 0.98)
+            rect = RoundedRectangle(pos=root.pos, size=root.size, radius=[12, 12, 12, 12])
+        root.bind(
+            pos=lambda inst, v, r=rect: setattr(r, 'pos', inst.pos),
+            size=lambda inst, v, r=rect: setattr(r, 'size', inst.size),
+        )
+
+        lbl_icon = Label(text=f"{icon}", font_size='46sp', size_hint_y=None, height=58)
+        root.add_widget(lbl_icon)
+
+        lbl_body = Label(
+            text=(
+                f"[color=ffd700][b]CICLO #{cycle} · DÍA {day} / 7[/b][/color]\n\n"
+                f"[size=18sp][b]{label}[/b][/size]{extra}\n\n"
+                f"[size=12sp][color=CFD8DC]{desc}[/color][/size]\n"
+                f"[size=11sp][color=00ff88]✓ Recogido automáticamente ({claimed_count}/7 días esta semana)[/color][/size]"
+            ),
+            markup=True,
+            halign='center',
+            valign='middle',
+        )
+        lbl_body.bind(size=lbl_body.setter('text_size'))
+        root.add_widget(lbl_body)
+
+        row_btns = BoxLayout(orientation='horizontal', spacing=10, size_hint_y=None, height=42)
+        btn_ver = Button(
+            text="📅 Ver Calendario",
+            bold=True,
+            background_color=(0.18, 0.56, 0.86, 1),
+        )
+        btn_ok = Button(
+            text="¡GENIAL!",
+            bold=True,
+            background_color=(0.18, 0.74, 0.38, 1),
+        )
+        row_btns.add_widget(btn_ver)
+        row_btns.add_widget(btn_ok)
+        root.add_widget(row_btns)
+
+        popup = Popup(
+            title="🎁 Recompensa Diaria Recogida",
+            content=root,
+            size_hint=(0.62, None),
+            height=300,
+            auto_dismiss=True,
+        )
+        self._popup_calendario_auto = popup
+
+        def _cerrar(_inst=None):
+            self._popup_calendario_auto = None
+            popup.dismiss()
+
+        def _ir_calendario(_inst=None):
+            _cerrar()
+            self.cambiar_pantalla('calendar_screen')
+
+        btn_ok.bind(on_release=_cerrar)
+        btn_ver.bind(on_release=_ir_calendario)
+        popup.bind(on_dismiss=lambda _p: setattr(self, '_popup_calendario_auto', None))
+        try:
+            AudioManager().play_sfx("heal")
+        except Exception:
+            pass
+        popup.open()

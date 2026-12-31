@@ -19,6 +19,9 @@ class AudioManager:
         self.current_bgm_name = None
         self.music_volume = 0.5
         self.sfx_volume = 0.8
+        self.audio_disabled = os.environ.get('LBSB_NO_AUDIO') == '1'
+        self._failed_bgm = set()
+        self._failed_sfx = set()
         
         # Mapeo de identificadores a nombres de archivos
         self.sfx_map = {
@@ -54,6 +57,8 @@ class AudioManager:
 
     def get_sound(self, name: str):
         """Carga perezosa (Lazy Loading): Solo lee el disco la primera vez que se reproduce el efecto."""
+        if self.audio_disabled or name in self._failed_sfx:
+            return None
         if name in self.sounds:
             return self.sounds[name]
 
@@ -69,10 +74,13 @@ class AudioManager:
                         Logger.info(f"Audio: SFX cargado bajo demanda -> {name}")
                         return sound
                     else:
+                        self._failed_sfx.add(name)
                         Logger.warning(f"Audio: Kivy no pudo parsear el archivo {path}")
                 except Exception as e:
+                    self._failed_sfx.add(name)
                     Logger.error(f"Audio: Excepción al cargar SFX {path}: {e}")
             else:
+                self._failed_sfx.add(name)
                 Logger.warning(f"Audio: Archivo SFX no encontrado en {path}")
 
         return None
@@ -86,6 +94,8 @@ class AudioManager:
 
     def play_bgm(self, filename: str):
         """Reproduce música de fondo desde la carpeta de música usando PathManager."""
+        if self.audio_disabled or filename in self._failed_bgm:
+            return
         if self.current_bgm and self.current_bgm_name == filename:
             if self.current_bgm.state != 'play':
                 self.current_bgm.play()
@@ -107,12 +117,15 @@ class AudioManager:
                     self.current_bgm_name = filename
                     Logger.info(f"Audio: Reproduciendo BGM -> {filename}")
                 else:
+                    self._failed_bgm.add(filename)
                     self.current_bgm_name = None
                     Logger.error(f"Audio: No se pudo cargar el archivo BGM {path}")
             except Exception as e:
+                self._failed_bgm.add(filename)
                 self.current_bgm_name = None
                 Logger.error(f"Audio: Excepción al reproducir BGM {path}: {e}")
         else:
+            self._failed_bgm.add(filename)
             self.current_bgm_name = None
             Logger.error(f"Audio: Archivo de BGM no encontrado en {path}")
 

@@ -6,6 +6,7 @@ bidireccional Offline-First (/api/sync) de perfiles de usuario en Chacalitos TCG
 """
 
 import time
+import threading
 import requests
 from src.infrastructure.path_manager import PathManager
 
@@ -15,6 +16,25 @@ DEFAULT_SERVER_URL = "https://api.bohrstudy.cl"
 class CloudSyncManager:
     SERVER_URL = DEFAULT_SERVER_URL
     TIMEOUT = 5
+    _sync_timer = None
+    _sync_lock = threading.Lock()
+
+    @classmethod
+    def sync_profile_debounced(cls, delay: float = 2.0):
+        """Programa una sincronización en la nube en segundo plano con debounce."""
+        def _run():
+            with cls._sync_lock:
+                cls._sync_timer = None
+            if cls.is_logged_in():
+                cls.sync_profile()
+
+        with cls._sync_lock:
+            if cls._sync_timer is not None:
+                cls._sync_timer.cancel()
+            timer = threading.Timer(delay, _run)
+            timer.daemon = True
+            cls._sync_timer = timer
+            timer.start()
 
     @classmethod
     def set_server_url(cls, url: str):
@@ -90,7 +110,7 @@ class CloudSyncManager:
                 profile_data["user_id"] = data.get("user_id")
                 profile_data["username"] = data.get("username", username_clean)
 
-                PathManager.save_profile_atomic(profile_path, profile_data)
+                PathManager.save_profile_atomic(profile_path, profile_data, trigger_sync=False)
 
                 # Intentar sincronizar inmediatamente después de iniciar sesión
                 cls.sync_profile()
@@ -120,7 +140,7 @@ class CloudSyncManager:
         profile_data = PathManager.load_json(profile_path)
         profile_data["auth_token"] = None
         profile_data["user_id"] = None
-        return PathManager.save_profile_atomic(profile_path, profile_data)
+        return PathManager.save_profile_atomic(profile_path, profile_data, trigger_sync=False)
 
     @classmethod
     def sync_profile(cls) -> dict:
@@ -160,7 +180,7 @@ class CloudSyncManager:
                 new_profile["auth_token"] = token
                 new_profile["user_id"] = profile_data.get("user_id")
                 new_profile["last_synced"] = cloud_last_synced
-                PathManager.save_profile_atomic(profile_path, new_profile)
+                PathManager.save_profile_atomic(profile_path, new_profile, trigger_sync=False)
                 print(">> [CloudSync] Perfil actualizado desde la nube exitosamente.")
                 return {
                     "success": True,
@@ -171,18 +191,22 @@ class CloudSyncManager:
 
             # 3. Subir a la nube si la copia local es más reciente o la nube está vacía
             else:
-                # Actualizar timestamp local
+                # Actualizar timestamp local y evitar subir el token JWT en texto plano a la BD
                 profile_data["last_synced"] = time.time()
+                upload_payload = {
+                    k: v for k, v in profile_data.items()
+                    if k not in ("auth_token", "user_id")
+                }
                 push_res = requests.post(
                     url_sync,
-                    json={"profile_data": profile_data},
+                    json={"profile_data": upload_payload},
                     headers=headers,
                     timeout=cls.TIMEOUT
                 )
                 if push_res.status_code == 200:
                     server_last_synced = push_res.json().get("last_synced", profile_data["last_synced"])
                     profile_data["last_synced"] = server_last_synced
-                    PathManager.save_profile_atomic(profile_path, profile_data)
+                    PathManager.save_profile_atomic(profile_path, profile_data, trigger_sync=False)
                     print(">> [CloudSync] Perfil sincronizado y subido a la nube.")
                     return {
                         "success": True,
@@ -280,6 +304,33 @@ class CloudSyncManager:
     @classmethod
     def get_current_season(cls) -> dict:
         return cls._api_request("GET", "/api/season/current", auth_required=True)
+
+    @classmethod
+    def get_pending_season_rewards(cls) -> dict:
+        return cls._api_request("GET", "/api/season/rewards/pending", auth_required=True)
+
+    @classmethod
+    def claim_season_reward(cls, season_id: int) -> dict:
+        res = cls._api_request(
+            "POST",
+            "/api/season/rewards/claim",
+            json_data={"season_id": int(season_id)},
+            auth_required=True,
+        )
+        if res.get("success") and isinstance(res.get("reward"), dict):
+            rew = res["reward"]
+            coins_add = int(rew.get("coins", 0) or 0)
+            tickets_add = int(rew.get("tickets", 0) or 0)
+            if coins_add > 0 or tickets_add > 0:
+                profile_path = PathManager.get_user_profile_path()
+                profile = PathManager.load_json(profile_path) or {}
+                currencies = profile.setdefault("currencies", {})
+                profile["coins"] = int(profile.get("coins", currencies.get("coins", 0)) or 0) + coins_add
+                profile["tickets"] = int(profile.get("tickets", currencies.get("tickets", 0)) or 0) + tickets_add
+                currencies["coins"] = profile["coins"]
+                currencies["tickets"] = profile["tickets"]
+                PathManager.save_profile_atomic(profile_path, profile, trigger_sync=False)
+        return res
 
     @classmethod
     def get_leaderboard(cls, limit: int = 50) -> dict:

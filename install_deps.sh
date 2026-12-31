@@ -98,6 +98,9 @@ DEPS=(
     "uvicorn[standard]"
     "pydantic"
     "passlib[bcrypt]"
+    "websockets"
+    "gspread"
+    "oauth2client"
     "cython"
     "buildozer"
 )
@@ -111,6 +114,9 @@ LABELS=(
     "uvicorn           (servidor ASGI para FastAPI)"
     "pydantic          (validación de datos)"
     "passlib[bcrypt]   (hashing de contraseñas)"
+    "websockets        (cliente WebSocket online)"
+    "gspread           (Google Sheets legacy)"
+    "oauth2client      (auth OAuth para Google Sheets)"
     "Cython            (compilador C para Android)"
     "Buildozer         (empaquetador APK para Android)"
 )

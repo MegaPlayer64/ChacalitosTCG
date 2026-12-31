@@ -5,6 +5,8 @@ from src.infrastructure.path_manager import PathManager
 
 
 class ShopSystem:
+    DESCUENTO_TIENDA_DIARIA = 0.20
+
     @staticmethod
     def obtener_rotacion_diaria(csv_path=None):
         """Genera 3 cartas fijas para el día de hoy usando la fecha como semilla."""
@@ -24,24 +26,30 @@ class ShopSystem:
         cantidad_ofertas = min(3, len(todas_las_cartas))
         cartas_hoy = rng.sample(todas_las_cartas, cantidad_ofertas)
 
-        # Precios fijos en esencias según su rareza
+        # Precios base en esencias según rareza (con 20% de descuento diario)
         precios = {
             "Común": 40,
             "Especial": 100,
             "Épica": 400,
             "Excelencia": 1600
         }
+        descuento = ShopSystem.DESCUENTO_TIENDA_DIARIA
+        descuento_pct = int(round(descuento * 100))
 
         ofertas = []
         for carta in cartas_hoy:
             rareza = getattr(carta, 'rarity', 'Común')
+            precio_original = precios.get(rareza, 40)
+            precio_descuento = max(1, int(round(precio_original * (1.0 - descuento))))
             ofertas.append({
                 "id": carta.id,
                 "nombre": carta.name,
                 "rareza": rareza,
                 "coste_energia": carta.cost,
                 "tipo": 'unit' if hasattr(carta, 'attack') else getattr(carta, 'card_type', 'unit'),
-                "precio_esencia": precios.get(rareza, 40)
+                "precio_esencia": precio_descuento,
+                "precio_original": precio_original,
+                "descuento_pct": descuento_pct
             })
 
         return ofertas

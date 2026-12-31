@@ -1,11 +1,13 @@
 import sqlite3
 import json
+import re
 import time
+from collections import defaultdict, deque
 from typing import Optional
 # pyrefly: ignore[missing-import]
 import jwt
 # pyrefly: ignore[missing-import]
-from fastapi import FastAPI, HTTPException, Depends, Header, Query, status
+from fastapi import FastAPI, HTTPException, Depends, Header, Query, Request, status
 # pyrefly: ignore[missing-import]
 from pydantic import BaseModel
 # pyrefly: ignore[missing-import]
@@ -37,6 +39,60 @@ app.include_router(online_router)
 # Inicializar tablas SQLite (users, friendships, seasons, season_stats)
 init_db()
 
+# --- CONSTANTES Y RATE LIMITING DE SEGURIDAD ---
+USERNAME_RE = re.compile(r"^[a-z0-9_.-]{3,24}$")
+MAX_PROFILE_BYTES = 512_000  # 500 KB
+_SENSITIVE_PROFILE_KEYS = frozenset({"auth_token", "user_id"})
+
+
+class _RateLimiter:
+    def __init__(self):
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def check(self, key: str, max_requests: int, window_seconds: float) -> bool:
+        now = time.monotonic()
+        bucket = self._hits[key]
+        cutoff = now - window_seconds
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+        if len(bucket) >= max_requests:
+            return False
+        bucket.append(now)
+        return True
+
+
+_rate_limiter = _RateLimiter()
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _enforce_rate_limit(key: str, max_requests: int, window_seconds: float):
+    if not _rate_limiter.check(key, max_requests, window_seconds):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Demasiadas solicitudes. Intenta nuevamente en unos segundos.",
+        )
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.get("/health")
+def health_check():
+    import os
+    return {"status": "ok", "version": os.getenv("APP_VERSION", "0.2.0-beta")}
+
 
 # --- MODELOS DE DATOS ---
 class UserAuth(BaseModel):
@@ -63,20 +119,32 @@ def get_current_user_id(authorization: Optional[str] = Header(None)) -> int:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token no proporcionado")
 
-    token = authorization.split(" ", 1)[1]
+    token = authorization.split(" ", 1)[1].strip()
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return int(payload.get("sub"))
-    except jwt.PyJWTError:
+        sub = payload.get("sub")
+        if sub is None:
+            raise ValueError("missing sub")
+        return int(sub)
+    except (jwt.PyJWTError, TypeError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido o expirado")
 
 
 # --- ENDPOINTS DE AUTENTICACIÓN Y SINCRONIZACIÓN ---
 @app.post("/api/register")
-def register(user: UserAuth):
+def register(user: UserAuth, request: Request):
+    _enforce_rate_limit(f"reg:{_client_ip(request)}", max_requests=5, window_seconds=60.0)
     username_clean = user.username.strip().lower()
-    if len(username_clean) < 3 or len(user.password) < 4:
-        raise HTTPException(status_code=400, detail="Usuario o contraseña demasiado cortos")
+    if not USERNAME_RE.match(username_clean):
+        raise HTTPException(
+            status_code=400,
+            detail="Usuario inválido (3 a 24 caracteres: letras, números, punto, guion o guion bajo).",
+        )
+    if len(user.password) < 6 or len(user.password) > 128:
+        raise HTTPException(
+            status_code=400,
+            detail="La contraseña debe tener entre 6 y 128 caracteres.",
+        )
 
     hashed_pw = _hash.bcrypt.hash(user.password)
 
@@ -101,8 +169,11 @@ def register(user: UserAuth):
 
 
 @app.post("/api/login")
-def login(user: UserAuth):
+def login(user: UserAuth, request: Request):
+    _enforce_rate_limit(f"login:{_client_ip(request)}", max_requests=10, window_seconds=60.0)
     username_clean = user.username.strip().lower()
+    if not username_clean or len(user.password) > 128:
+        raise HTTPException(status_code=401, detail="Credenciales incorrectas")
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -137,9 +208,19 @@ def pull_profile(user_id: int = Depends(get_current_user_id)):
 
 @app.post("/api/sync")
 def push_profile(payload: ProfileSyncPayload, user_id: int = Depends(get_current_user_id)):
-    now = time.time()
-    json_str = json.dumps(payload.profile_data, ensure_ascii=False)
+    _enforce_rate_limit(f"sync:{user_id}", max_requests=15, window_seconds=60.0)
+    sanitized = {
+        k: v for k, v in (payload.profile_data or {}).items()
+        if k not in _SENSITIVE_PROFILE_KEYS
+    }
+    json_str = json.dumps(sanitized, ensure_ascii=False)
+    if len(json_str.encode("utf-8")) > MAX_PROFILE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="El perfil excede el tamaño máximo permitido (500 KB).",
+        )
 
+    now = time.time()
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute(
@@ -167,6 +248,7 @@ def api_send_friend_request(
     payload: FriendRequestPayload,
     user_id: int = Depends(get_current_user_id),
 ):
+    _enforce_rate_limit(f"friend_req:{user_id}", max_requests=10, window_seconds=60.0)
     if payload.friend_id is None and not payload.username:
         raise HTTPException(status_code=400, detail="Debes indicar friend_id o username")
 
@@ -206,6 +288,28 @@ def api_current_season(user_id: int = Depends(get_current_user_id)):
     season = get_active_season()
     stats = get_or_create_season_stats(user_id, season_id=season["id"])
     return {"season": season, "stats": stats}
+
+
+class SeasonClaimPayload(BaseModel):
+    season_id: int
+
+
+@app.get("/api/season/rewards/pending")
+def api_pending_season_rewards(user_id: int = Depends(get_current_user_id)):
+    from server.database import get_pending_season_rewards
+    return {"pending_rewards": get_pending_season_rewards(user_id)}
+
+
+@app.post("/api/season/rewards/claim")
+def api_claim_season_reward(
+    payload: SeasonClaimPayload,
+    user_id: int = Depends(get_current_user_id),
+):
+    from server.database import claim_season_reward
+    ok, msg, data = claim_season_reward(user_id, payload.season_id)
+    if not ok:
+        raise HTTPException(status_code=400, detail=msg)
+    return {"status": "success", "message": msg, "reward": data}
 
 
 @app.get("/api/leaderboard")

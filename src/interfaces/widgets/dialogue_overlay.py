@@ -62,10 +62,10 @@ class DialogueOverlay(FloatLayout):
         # Caja principal del diálogo
         self.box_dialogue = _ClickableDialogueBox(
             orientation="horizontal",
-            padding=[12, 10, 12, 10],
-            spacing=12,
+            padding=[dp(12), dp(8), dp(12), dp(8)],
+            spacing=dp(10),
             size_hint=(0.94, None),
-            height=112,
+            height=dp(96),
             pos_hint={"center_x": 0.5, "top": self.top_hint}
             if self.default_anchor == "top"
             else {"center_x": 0.5, "y": 0.02},
@@ -75,7 +75,7 @@ class DialogueOverlay(FloatLayout):
         with self.box_dialogue.canvas.before:
             self._bg_color = Color(0.07, 0.09, 0.14, 0.94)
             self._bg_rect = RoundedRectangle(
-                pos=self.box_dialogue.pos, size=self.box_dialogue.size, radius=[12]
+                pos=self.box_dialogue.pos, size=self.box_dialogue.size, radius=[dp(12)]
             )
             self._border_color = Color(0.96, 0.78, 0.24, 1.0)
             self._border_line = Line(
@@ -84,18 +84,18 @@ class DialogueOverlay(FloatLayout):
                     self.box_dialogue.y,
                     self.box_dialogue.width,
                     self.box_dialogue.height,
-                    12,
+                    dp(12),
                 ],
-                width=1.8,
+                width=dp(1.6),
             )
         self.box_dialogue.bind(pos=self._sync_box_canvas, size=self._sync_box_canvas)
 
         # Retrato del personaje (CardArtWidget usando CardArtLoader)
-        self.portrait_box = BoxLayout(size_hint=(None, 1), width=84, padding=2)
+        self.portrait_box = BoxLayout(size_hint=(None, 1), width=dp(72), padding=dp(2))
         with self.portrait_box.canvas.before:
             Color(0.14, 0.19, 0.28, 1.0)
             self._portrait_bg = RoundedRectangle(
-                pos=self.portrait_box.pos, size=self.portrait_box.size, radius=[8]
+                pos=self.portrait_box.pos, size=self.portrait_box.size, radius=[dp(8)]
             )
         self.portrait_box.bind(
             pos=lambda inst, val: setattr(self._portrait_bg, "pos", val),
@@ -106,13 +106,13 @@ class DialogueOverlay(FloatLayout):
         self.box_dialogue.add_widget(self.portrait_box)
 
         # Columna central: Nombre + Texto
-        col_texto = BoxLayout(orientation="vertical", spacing=4, size_hint_x=1)
-        header_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=24, spacing=6)
+        col_texto = BoxLayout(orientation="vertical", spacing=dp(4), size_hint_x=1)
+        header_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(22), spacing=dp(6))
 
         self.lbl_speaker = Label(
             text="[b]Dante[/b]",
             markup=True,
-            font_size="15sp",
+            font_size="14sp",
             color=(1.0, 0.84, 0.30, 1.0),
             halign="left",
             valign="middle",
@@ -125,7 +125,7 @@ class DialogueOverlay(FloatLayout):
             font_size="11sp",
             color=(0.70, 0.78, 0.88, 1.0),
             size_hint_x=None,
-            width=54,
+            width=dp(48),
             halign="right",
             valign="middle",
         )
@@ -137,7 +137,7 @@ class DialogueOverlay(FloatLayout):
         self.lbl_text = Label(
             text="",
             markup=True,
-            font_size="14sp",
+            font_size="13sp",
             color=(0.95, 0.97, 1.0, 1.0),
             halign="left",
             valign="top",
@@ -149,15 +149,15 @@ class DialogueOverlay(FloatLayout):
         self.box_dialogue.add_widget(col_texto)
 
         # Columna derecha: Botón ocultar ("✕") arriba + "Continuar" abajo
-        col_btn = BoxLayout(orientation="vertical", size_hint=(None, 1), width=116, spacing=6)
-        top_btn_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=24)
+        col_btn = BoxLayout(orientation="vertical", size_hint=(None, 1), width=dp(112), spacing=dp(6))
+        top_btn_row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(24))
         top_btn_row.add_widget(BoxLayout())
         self.btn_close = Button(
             text="✕",
             font_size="12sp",
             bold=True,
             size_hint=(None, None),
-            size=(28, 24),
+            size=(dp(28), dp(24)),
             background_color=(0.35, 0.22, 0.24, 0.95),
         )
         self.btn_close.bind(on_release=lambda *_: self.clear_all())
@@ -165,7 +165,7 @@ class DialogueOverlay(FloatLayout):
 
         self.btn_continue = Button(
             text="Continuar ▸",
-            font_size="13sp",
+            font_size="12sp",
             bold=True,
             background_color=(0.20, 0.56, 0.86, 1.0),
         )
@@ -212,7 +212,7 @@ class DialogueOverlay(FloatLayout):
     def _sync_box_canvas(self, inst, _val):
         self._bg_rect.pos = inst.pos
         self._bg_rect.size = inst.size
-        self._border_line.rounded_rectangle = [inst.x, inst.y, inst.width, inst.height, 12]
+        self._border_line.rounded_rectangle = [inst.x, inst.y, inst.width, inst.height, dp(12)]
 
     def _set_visible(self, visible: bool):
         self._is_visible = visible

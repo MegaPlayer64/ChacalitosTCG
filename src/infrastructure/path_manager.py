@@ -253,12 +253,8 @@ class PathManager:
                 "tutorial_completed_steps": [],
                 "tutorial_claimed_rewards": []
             }
-            try:
-                os.makedirs(os.path.dirname(target_path), exist_ok=True)
-                with open(target_path, "w", encoding="utf-8") as f:
-                    json.dump(default_data, f, indent=2, ensure_ascii=False)
-            except Exception as e:
-                print(f">> [PathManager] Error al generar perfil por defecto: {e}")
+            if not cls.save_profile_atomic(target_path, default_data, trigger_sync=False):
+                print(">> [PathManager] Error al generar perfil por defecto.")
 
     @classmethod
     def _ensure_cloud_keys(cls, profile_path: str):
@@ -280,8 +276,7 @@ class PathManager:
                     updated = True
 
             if updated:
-                with open(profile_path, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
+                cls.save_profile_atomic(profile_path, data, trigger_sync=False)
         except Exception:
             pass
 
@@ -298,12 +293,15 @@ class PathManager:
             return {}
 
     @classmethod
-    def save_profile_atomic(cls, file_path: str, data: dict) -> bool:
+    def save_profile_atomic(cls, file_path: str, data: dict, trigger_sync: bool = True) -> bool:
         """
         Guarda el perfil de usuario de forma atómica y thread-safe:
         acquire RLock -> escribir a .tmp -> flush + fsync -> os.replace.
+        Si trigger_sync=True y se guarda el perfil del usuario, dispara una
+        sincronización en la nube en segundo plano con debounce.
         """
         tmp_path = f"{file_path}.tmp"
+        guardado_ok = False
         with cls._profile_lock:
             try:
                 parent_dir = os.path.dirname(os.path.abspath(file_path))
@@ -314,7 +312,7 @@ class PathManager:
                     f.flush()
                     os.fsync(f.fileno())
                 os.replace(tmp_path, file_path)
-                return True
+                guardado_ok = True
             except Exception as e:
                 print(f">> [PathManager] Error al guardar perfil atómicamente ({file_path}): {type(e).__name__}: {e}")
                 try:
@@ -324,15 +322,18 @@ class PathManager:
                     pass
                 return False
 
+        if guardado_ok and trigger_sync:
+            try:
+                if os.path.abspath(file_path) == os.path.abspath(cls.get_user_profile_path()):
+                    from server.cloud_sync import CloudSyncManager
+                    CloudSyncManager.sync_profile_debounced(delay=2.0)
+            except Exception as e:
+                print(f">> [PathManager] No se pudo programar sync en nube: {e}")
+
+        return guardado_ok
+
     @classmethod
     def save_json(cls, file_path: str, data: dict) -> bool:
-        """Guarda de forma segura un diccionario en formato JSON."""
-        try:
-            os.makedirs(os.path.dirname(file_path), exist_ok=True)
-            with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
-            return True
-        except Exception as e:
-            print(f">> [PathManager] Error al guardar JSON ({file_path}): {e}")
-            return False
+        """Guarda de forma atómica y thread-safe un diccionario en formato JSON."""
+        return cls.save_profile_atomic(file_path, data)
 

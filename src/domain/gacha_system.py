@@ -12,7 +12,7 @@ class GachaSystem:
     # Configuración declarativa de banners (sin range() manuales)
     BANNERS = {
         "SIMCE": {
-            "destacadas": {60, 61, 88, 120, 130, 134, 166, 170, 172, 174, 181},
+            "destacadas": {60, 61, 88, 120, 130, 134, 166, 170, 172, 174, 181,184},
             "tags_comunes": {"Cabezal de Tren", "Jackpots", "Ex-estudiantes", "Deportistas"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
@@ -43,7 +43,7 @@ class GachaSystem:
         },
         "RAICES": {
             "destacadas": {66, 67, 79, 83, 84, 86, 87, 117, 142, 149, 178},
-            "tags_comunes": {"Mish-OG", "Cabezal de Tren"},
+            "tags_comunes": {"Mish-OG", "Cabezal de Tren", "Derma-patch"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },

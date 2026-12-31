@@ -2,17 +2,19 @@ import os
 import sys
 
 # ==============================================================================
-# 1. REGLA MAESTRA: RENDERIZADO POR SOFTWARE (LLVMpipe)
-#    Elimina los conflictos de drivers NVIDIA, PRIME y compositores en Linux
+# 1. CONFIGURACIÓN GRÁFICA EN LINUX (COMPATIBLE CON PRIME / WAYLAND / X11)
+#    Respeta variables pasadas por terminal. Usa LBSB_SOFTWARE_GL=1 para LLVMpipe.
 # ==============================================================================
 is_android = 'ANDROID_ARGUMENT' in os.environ or 'ANDROID_ENTRYPOINT' in os.environ
 is_linux = sys.platform.startswith('linux') and not is_android
 
 if is_linux:
-    # Eliminamos el renderizado forzado por software y el bypass de compositor
-    os.environ.pop('LIBGL_ALWAYS_SOFTWARE', None)
-    os.environ.pop('SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR', None)
-    os.environ['KIVY_GL_BACKEND'] = 'sdl2'
+    if os.environ.get('LBSB_SOFTWARE_GL') == '1':
+        os.environ.setdefault('LIBGL_ALWAYS_SOFTWARE', '1')
+        os.environ.setdefault('SDL_VIDEODRIVER', 'x11')
+        os.environ.setdefault('KIVY_GL_BACKEND', 'gl')
+    else:
+        os.environ.setdefault('KIVY_GL_BACKEND', 'sdl2')
 
     from kivy.config import Config
     Config.set('graphics', 'multisamples', '0')
@@ -33,6 +35,7 @@ sys.path.append(os.path.join(os.path.dirname(__file__), "src"))
 # ==============================================================================
 from kivy.app import App
 from kivy.clock import Clock
+from kivy.core.text import DEFAULT_FONT, LabelBase
 from kivy.core.window import Window
 from kivy.uix.screenmanager import ScreenManager
 
@@ -69,12 +72,26 @@ def resolve_safe_asset(relative_path: str) -> str | None:
 
 class ChacalitosTCG(App):
     def build(self):
-        beta_logo = resolve_safe_asset("images/BetaLogo.png")
-        if beta_logo:
+        self.title = "Chacalitos TCG"
+        app_icon = resolve_safe_asset("images/app_icon.png") or resolve_safe_asset("images/BetaLogo.png")
+        if app_icon:
             try:
-                self.icon = beta_logo
+                self.icon = app_icon
             except Exception as e:
                 print(f">> [Main] No se pudo asignar el icono de la ventana: {e}")
+
+        # Registrar fuente global unificada (DejaVuSans + NotoEmoji monocromática)
+        font_reg = resolve_safe_asset("fonts/ChacalitosSansEmoji-Regular.ttf")
+        font_bold = resolve_safe_asset("fonts/ChacalitosSansEmoji-Bold.ttf")
+        if font_reg:
+            try:
+                LabelBase.register(
+                    name=DEFAULT_FONT,
+                    fn_regular=font_reg,
+                    fn_bold=font_bold or font_reg,
+                )
+            except Exception as e:
+                print(f">> [Main] No se pudo registrar la fuente con emojis: {e}")
 
         # Carga modular de vistas/pantallas
         from src.interfaces.menu_screen import MenuPrincipal
@@ -172,7 +189,8 @@ class ChacalitosTCG(App):
         try:
             Window.canvas.ask_update()
             Window.update_viewport()
-            print(">> [Main] Canvas y viewport actualizados (Modo Software activo).")
+            modo = "Software (LLVMpipe)" if os.environ.get('LIBGL_ALWAYS_SOFTWARE') == '1' else "Hardware OpenGL"
+            print(f">> [Main] Canvas y viewport actualizados (Modo {modo}).")
         except Exception as e:
             print(f">> [Main] Advertencia al forzar refresco: {e}")
 

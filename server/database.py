@@ -18,6 +18,8 @@ except ImportError:  # Permite importar utilidades DB/test sin PyJWT instalado
 # --- CONFIGURACIÓN Y CONSTANTES ---
 DB_PATH = os.getenv("DB_PATH", "lbsb_server.db")
 SECRET_KEY = os.getenv("SECRET_KEY", "CAMBIA_ESTO_POR_UNA_CLAVE_SECRETA_LARGA_Y_ALEATORIA")
+if SECRET_KEY == "CAMBIA_ESTO_POR_UNA_CLAVE_SECRETA_LARGA_Y_ALEATORIA":
+    print(">> [ADVERTENCIA SEGURIDAD] SECRET_KEY JWT usando valor por defecto. Define la variable de entorno SECRET_KEY en producción.")
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_DAYS = 30
 INITIAL_ELO = 1000
@@ -25,10 +27,12 @@ ELO_K_FACTOR = 32
 
 
 def get_connection() -> sqlite3.Connection:
-    """Abre una conexión SQLite configurada con Row factory y Foreign Keys."""
-    conn = sqlite3.connect(DB_PATH)
+    """Abre una conexión SQLite configurada con Row factory, Foreign Keys y WAL."""
+    conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA busy_timeout = 15000")
     return conn
 
 
@@ -55,6 +59,77 @@ def calculate_elo_delta(winner_elo: int, loser_elo: int, k: int = ELO_K_FACTOR) 
     delta_w = max(1, round(k * (1.0 - expected_winner)))
     delta_l = -delta_w
     return delta_w, delta_l
+
+
+# Recompensas al cierre de temporada PvP (por mayor rango alcanzado + bono Top Mundial)
+RANK_REWARDS = {
+    "Hierro": {"coins": 50, "tickets": 0},
+    "Bronce": {"coins": 100, "tickets": 0},
+    "Plata": {"coins": 180, "tickets": 1},
+    "Oro": {"coins": 300, "tickets": 1},
+    "Platino": {"coins": 450, "tickets": 2},
+    "Diamante": {"coins": 650, "tickets": 3},
+    "Maestro Chacal": {"coins": 900, "tickets": 4},
+}
+
+
+def compute_season_reward(highest_rango: str, rank_pos: Optional[int]) -> dict:
+    """Calcula monedas y tickets por mayor rango alcanzado más bono de Top Mundial."""
+    base = RANK_REWARDS.get(highest_rango, RANK_REWARDS["Bronce"])
+    coins = int(base["coins"])
+    tickets = int(base["tickets"])
+    top_tier = None
+
+    if rank_pos is not None:
+        if rank_pos == 1:
+            coins += 600
+            tickets += 3
+            top_tier = "Top 1 Mundial"
+        elif rank_pos <= 3:
+            coins += 400
+            tickets += 2
+            top_tier = "Top 3 Mundial"
+        elif rank_pos <= 10:
+            coins += 250
+            tickets += 1
+            top_tier = "Top 10 Mundial"
+        elif rank_pos <= 50:
+            coins += 120
+            tickets += 1
+            top_tier = "Top 50 Mundial"
+
+    return {
+        "coins": coins,
+        "tickets": tickets,
+        "rango_alcanzado": highest_rango,
+        "rank_pos": rank_pos,
+        "top_tier": top_tier,
+    }
+
+
+def get_current_bp_season_info() -> tuple[str, str]:
+    """Lee la temporada activa del Pase de Batalla para sincronizar reinicios de PvP."""
+    import json
+    now = datetime.now()
+    year_str = now.strftime("%Y")
+    month_str = now.strftime("%m")
+    bp_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "src", "data", "battle_pass_season.json",
+    )
+    season_id = month_str
+    season_name = f"Temporada {year_str}-{month_str}"
+    try:
+        with open(bp_path, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        if isinstance(cfg, dict):
+            entry = cfg.get(month_str) or (cfg if "season_name" in cfg else None)
+            if isinstance(entry, dict):
+                season_id = str(entry.get("season_id", month_str))
+                season_name = str(entry.get("season_name", season_name))
+    except Exception:
+        pass
+    return f"{year_str}-{season_id}", season_name
 
 
 def init_db():
@@ -104,20 +179,50 @@ def init_db():
             rango TEXT NOT NULL DEFAULT 'Bronce',
             wins INTEGER NOT NULL DEFAULT 0,
             losses INTEGER NOT NULL DEFAULT 0,
+            highest_elo INTEGER NOT NULL DEFAULT 1000,
+            highest_rango TEXT NOT NULL DEFAULT 'Bronce',
             UNIQUE(user_id, season_id),
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
             FOREIGN KEY(season_id) REFERENCES seasons(id) ON DELETE CASCADE
         )
     """)
 
-    # Garantizar al menos 1 temporada activa inicial
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS season_rewards_claimed (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            season_id INTEGER NOT NULL,
+            rango_alcanzado TEXT NOT NULL,
+            rank_pos INTEGER,
+            coins INTEGER NOT NULL DEFAULT 0,
+            tickets INTEGER NOT NULL DEFAULT 0,
+            claimed_at REAL NOT NULL,
+            UNIQUE(user_id, season_id),
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(season_id) REFERENCES seasons(id) ON DELETE CASCADE
+        )
+    """)
+
+    # Migraciones seguras para bases de datos existentes
+    for alter_sql in (
+        "ALTER TABLE seasons ADD COLUMN bp_season_key TEXT",
+        "ALTER TABLE season_stats ADD COLUMN highest_elo INTEGER NOT NULL DEFAULT 1000",
+        "ALTER TABLE season_stats ADD COLUMN highest_rango TEXT NOT NULL DEFAULT 'Bronce'",
+    ):
+        try:
+            cursor.execute(alter_sql)
+        except sqlite3.OperationalError:
+            pass
+
+    # Garantizar al menos 1 temporada activa inicial sincronizada con el Pase de Batalla
+    bp_key, bp_name = get_current_bp_season_info()
     cursor.execute("SELECT id FROM seasons WHERE activa = 1 LIMIT 1")
     if cursor.fetchone() is None:
         now = time.time()
-        fin = now + 90 * 24 * 3600
+        fin = now + 60 * 24 * 3600
         cursor.execute(
-            "INSERT INTO seasons (nombre, fecha_inicio, fecha_fin, activa) VALUES (?, ?, ?, 1)",
-            ("Temporada 1: Despertar Chacalito", now, fin),
+            "INSERT INTO seasons (nombre, fecha_inicio, fecha_fin, activa, bp_season_key) VALUES (?, ?, ?, 1, ?)",
+            (f"PvP {bp_name}", now, fin, bp_key),
         )
 
     conn.commit()
@@ -163,26 +268,50 @@ def get_username_by_id(user_id: int) -> Optional[str]:
 # --- TEMPORADAS Y COMPETITIVO ---
 
 def get_active_season(conn: Optional[sqlite3.Connection] = None) -> dict:
-    """Obtiene la temporada activa (creando una si todas están cerradas)."""
+    """Obtiene la temporada activa sincronizada con el Pase de Batalla (rotándola si cambió)."""
     own_conn = conn is None
     if own_conn:
         conn = get_connection()
     cursor = conn.cursor()
+
+    bp_key, bp_name = get_current_bp_season_info()
     cursor.execute(
-        "SELECT id, nombre, fecha_inicio, fecha_fin, activa FROM seasons WHERE activa = 1 ORDER BY id DESC LIMIT 1"
+        "SELECT id, nombre, fecha_inicio, fecha_fin, activa, bp_season_key FROM seasons WHERE activa = 1 ORDER BY id DESC LIMIT 1"
     )
     row = cursor.fetchone()
+
+    if row is not None and not row["bp_season_key"]:
+        # Migración en caliente de temporada heredada sin clave de Pase de Batalla
+        cursor.execute(
+            "UPDATE seasons SET bp_season_key = ? WHERE id = ?",
+            (bp_key, row["id"]),
+        )
+        conn.commit()
+        cursor.execute(
+            "SELECT id, nombre, fecha_inicio, fecha_fin, activa, bp_season_key FROM seasons WHERE id = ?",
+            (row["id"],),
+        )
+        row = cursor.fetchone()
+    elif row is not None and row["bp_season_key"] != bp_key:
+        # La temporada del Pase de Batalla cambió: cerrar la anterior y abrir la nueva
+        now = time.time()
+        cursor.execute(
+            "UPDATE seasons SET activa = 0, fecha_fin = ? WHERE activa = 1",
+            (now,),
+        )
+        row = None
+
     if row is None:
         now = time.time()
-        fin = now + 90 * 24 * 3600
+        fin = now + 60 * 24 * 3600
         cursor.execute(
-            "INSERT INTO seasons (nombre, fecha_inicio, fecha_fin, activa) VALUES (?, ?, ?, 1)",
-            ("Temporada 1: Despertar Chacalito", now, fin),
+            "INSERT INTO seasons (nombre, fecha_inicio, fecha_fin, activa, bp_season_key) VALUES (?, ?, ?, 1, ?)",
+            (f"PvP {bp_name}", now, fin, bp_key),
         )
         conn.commit()
         season_id = cursor.lastrowid
         cursor.execute(
-            "SELECT id, nombre, fecha_inicio, fecha_fin, activa FROM seasons WHERE id = ?",
+            "SELECT id, nombre, fecha_inicio, fecha_fin, activa, bp_season_key FROM seasons WHERE id = ?",
             (season_id,),
         )
         row = cursor.fetchone()
@@ -209,24 +338,39 @@ def get_or_create_season_stats(
         season_id = season["id"]
 
     cursor.execute(
-        "SELECT id, user_id, season_id, elo, rango, wins, losses FROM season_stats WHERE user_id = ? AND season_id = ?",
+        """
+        SELECT id, user_id, season_id, elo, rango, wins, losses, highest_elo, highest_rango
+        FROM season_stats
+        WHERE user_id = ? AND season_id = ?
+        """,
         (user_id, season_id),
     )
     row = cursor.fetchone()
     if row is None:
         initial_rank = compute_rank(INITIAL_ELO)
         cursor.execute(
-            "INSERT INTO season_stats (user_id, season_id, elo, rango, wins, losses) VALUES (?, ?, ?, ?, 0, 0)",
-            (user_id, season_id, INITIAL_ELO, initial_rank),
+            """
+            INSERT INTO season_stats (user_id, season_id, elo, rango, wins, losses, highest_elo, highest_rango)
+            VALUES (?, ?, ?, ?, 0, 0, ?, ?)
+            """,
+            (user_id, season_id, INITIAL_ELO, initial_rank, INITIAL_ELO, initial_rank),
         )
         conn.commit()
         cursor.execute(
-            "SELECT id, user_id, season_id, elo, rango, wins, losses FROM season_stats WHERE user_id = ? AND season_id = ?",
+            """
+            SELECT id, user_id, season_id, elo, rango, wins, losses, highest_elo, highest_rango
+            FROM season_stats
+            WHERE user_id = ? AND season_id = ?
+            """,
             (user_id, season_id),
         )
         row = cursor.fetchone()
 
     stats = dict(row)
+    if stats.get("highest_elo") is None:
+        stats["highest_elo"] = stats["elo"]
+    if not stats.get("highest_rango"):
+        stats["highest_rango"] = compute_rank(int(stats["highest_elo"]))
 
     # Calcular posición actual en el leaderboard de la temporada
     cursor.execute(
@@ -248,8 +392,8 @@ def get_or_create_season_stats(
 
 def record_ranked_match_result(winner_user_id: int, loser_user_id: int) -> dict:
     """
-    Actualiza ELO, rango, victorias y derrotas de ambos jugadores en la temporada activa.
-    Retorna {'season': dict, 'winner': dict, 'loser': dict}.
+    Actualiza ELO, rango, mayor rango histórico, victorias y derrotas de ambos jugadores
+    en la temporada activa. Retorna {'season': dict, 'winner': dict, 'loser': dict}.
     """
     conn = get_connection()
     try:
@@ -271,17 +415,30 @@ def record_ranked_match_result(winner_user_id: int, loser_user_id: int) -> dict:
         new_w_rank = compute_rank(new_w_elo)
         new_l_rank = compute_rank(new_l_elo)
 
+        new_w_highest_elo = max(int(w_stats.get("highest_elo", old_w_elo)), new_w_elo)
+        new_w_highest_rank = compute_rank(new_w_highest_elo)
+        new_l_highest_elo = max(int(l_stats.get("highest_elo", old_l_elo)), old_l_elo)
+        new_l_highest_rank = compute_rank(new_l_highest_elo)
+
         new_w_wins = int(w_stats["wins"]) + 1
         new_l_losses = int(l_stats["losses"]) + 1
 
         cursor = conn.cursor()
         cursor.execute(
-            "UPDATE season_stats SET elo = ?, rango = ?, wins = ? WHERE user_id = ? AND season_id = ?",
-            (new_w_elo, new_w_rank, new_w_wins, winner_user_id, season_id),
+            """
+            UPDATE season_stats
+            SET elo = ?, rango = ?, wins = ?, highest_elo = ?, highest_rango = ?
+            WHERE user_id = ? AND season_id = ?
+            """,
+            (new_w_elo, new_w_rank, new_w_wins, new_w_highest_elo, new_w_highest_rank, winner_user_id, season_id),
         )
         cursor.execute(
-            "UPDATE season_stats SET elo = ?, rango = ?, losses = ? WHERE user_id = ? AND season_id = ?",
-            (new_l_elo, new_l_rank, new_l_losses, loser_user_id, season_id),
+            """
+            UPDATE season_stats
+            SET elo = ?, rango = ?, losses = ?, highest_elo = ?, highest_rango = ?
+            WHERE user_id = ? AND season_id = ?
+            """,
+            (new_l_elo, new_l_rank, new_l_losses, new_l_highest_elo, new_l_highest_rank, loser_user_id, season_id),
         )
         conn.commit()
 
@@ -292,6 +449,8 @@ def record_ranked_match_result(winner_user_id: int, loser_user_id: int) -> dict:
                 "elo": new_w_elo,
                 "delta": delta_w,
                 "rango": new_w_rank,
+                "highest_elo": new_w_highest_elo,
+                "highest_rango": new_w_highest_rank,
                 "wins": new_w_wins,
                 "losses": int(w_stats["losses"]),
             },
@@ -300,10 +459,146 @@ def record_ranked_match_result(winner_user_id: int, loser_user_id: int) -> dict:
                 "elo": new_l_elo,
                 "delta": actual_delta_l,
                 "rango": new_l_rank,
+                "highest_elo": new_l_highest_elo,
+                "highest_rango": new_l_highest_rank,
                 "wins": int(l_stats["wins"]),
                 "losses": new_l_losses,
             },
         }
+    finally:
+        conn.close()
+
+
+def get_pending_season_rewards(user_id: int) -> list[dict]:
+    """Lista las recompensas pendientes de temporadas cerradas en las que participó el usuario."""
+    conn = get_connection()
+    try:
+        # Garantizar rotación si el Pase de Batalla ya cambió
+        get_active_season(conn=conn)
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT s.id AS season_id, s.nombre AS season_name, s.bp_season_key,
+                   st.elo, st.wins, st.losses, st.highest_elo, st.highest_rango
+            FROM season_stats st
+            JOIN seasons s ON s.id = st.season_id
+            LEFT JOIN season_rewards_claimed c
+              ON c.user_id = st.user_id AND c.season_id = st.season_id
+            WHERE st.user_id = ?
+              AND s.activa = 0
+              AND c.id IS NULL
+            ORDER BY s.id DESC
+            """,
+            (user_id,),
+        )
+        pending = []
+        for row in cursor.fetchall():
+            season_id = int(row["season_id"])
+            elo = int(row["elo"])
+            wins = int(row["wins"])
+            highest_elo = int(row["highest_elo"]) if row["highest_elo"] is not None else elo
+            highest_rango = row["highest_rango"] or compute_rank(highest_elo)
+
+            cursor.execute(
+                """
+                SELECT COUNT(*) + 1 AS pos
+                FROM season_stats
+                WHERE season_id = ?
+                  AND (elo > ? OR (elo = ? AND wins > ?))
+                """,
+                (season_id, elo, elo, wins),
+            )
+            pos_row = cursor.fetchone()
+            rank_pos = int(pos_row["pos"]) if pos_row else 1
+
+            reward = compute_season_reward(highest_rango, rank_pos)
+            pending.append({
+                "season_id": season_id,
+                "season_name": row["season_name"],
+                "bp_season_key": row["bp_season_key"],
+                "highest_elo": highest_elo,
+                "highest_rango": highest_rango,
+                "rank_pos": rank_pos,
+                **reward,
+            })
+        return pending
+    finally:
+        conn.close()
+
+
+def claim_season_reward(user_id: int, season_id: int) -> tuple[bool, str, Optional[dict]]:
+    """
+    Reclama la recompensa de una temporada cerrada para un usuario.
+    Retorna (ok, mensaje, detalle_recompensa_o_None).
+    """
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, nombre, activa, bp_season_key FROM seasons WHERE id = ?",
+            (season_id,),
+        )
+        season_row = cursor.fetchone()
+        if season_row is None:
+            return False, "Temporada no encontrada.", None
+        if int(season_row["activa"]) == 1:
+            return False, "La temporada aún está activa.", None
+
+        cursor.execute(
+            "SELECT id FROM season_rewards_claimed WHERE user_id = ? AND season_id = ?",
+            (user_id, season_id),
+        )
+        if cursor.fetchone() is not None:
+            return False, "Ya reclamaste la recompensa de esta temporada.", None
+
+        cursor.execute(
+            """
+            SELECT elo, wins, highest_elo, highest_rango
+            FROM season_stats
+            WHERE user_id = ? AND season_id = ?
+            """,
+            (user_id, season_id),
+        )
+        st = cursor.fetchone()
+        if st is None:
+            return False, "No participaste en esta temporada.", None
+
+        elo = int(st["elo"])
+        wins = int(st["wins"])
+        highest_elo = int(st["highest_elo"]) if st["highest_elo"] is not None else elo
+        highest_rango = st["highest_rango"] or compute_rank(highest_elo)
+
+        cursor.execute(
+            """
+            SELECT COUNT(*) + 1 AS pos
+            FROM season_stats
+            WHERE season_id = ?
+              AND (elo > ? OR (elo = ? AND wins > ?))
+            """,
+            (season_id, elo, elo, wins),
+        )
+        pos_row = cursor.fetchone()
+        rank_pos = int(pos_row["pos"]) if pos_row else 1
+
+        reward = compute_season_reward(highest_rango, rank_pos)
+        now = time.time()
+        cursor.execute(
+            """
+            INSERT INTO season_rewards_claimed
+                (user_id, season_id, coins_awarded, tickets_awarded, highest_rango, final_rank_pos, claimed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (user_id, season_id, reward["coins"], reward["tickets"], highest_rango, rank_pos, now),
+        )
+        conn.commit()
+        return True, "Recompensa reclamada.", {
+            "season_id": season_id,
+            "season_name": season_row["nombre"],
+            "bp_season_key": season_row["bp_season_key"],
+            **reward,
+        }
+    except sqlite3.IntegrityError:
+        return False, "Ya reclamaste la recompensa de esta temporada.", None
     finally:
         conn.close()
 

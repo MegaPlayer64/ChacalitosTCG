@@ -5,6 +5,7 @@ import random
 import string
 import time
 import logging
+from collections import Counter, deque
 from typing import Optional
 # pyrefly: ignore[missing-import]
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -21,11 +22,48 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 
 router = APIRouter()
 
-CONSENSUS_TIMEOUT_SECONDS = 5.0
+CONSENSUS_TIMEOUT_SECONDS = 10.0
+RECONNECT_GRACE_SECONDS = 20.0
 RANKED_BASE_RANGE = 100
 RANKED_STEP_SECONDS = 5.0
 RANKED_STEP_ELO = 100
 RANKED_OPEN_AFTER_SECONDS = 30.0
+
+# --- LÍMITES DE SEGURIDAD WEBSOCKET Y MAZOS ---
+MAX_WS_MESSAGE_BYTES = 65_536  # 64 KB por mensaje
+WS_RATE_MAX_MSGS = 30
+WS_RATE_WINDOW_SECONDS = 2.0
+MIN_RANKED_DURATION_WARNING_SECONDS = 5.0
+RANKED_DECK_SIZE = 40
+MAX_CARD_COPIES = 4
+
+
+def _validate_deck_payload(deck, strict_ranked: bool = False) -> tuple[bool, Optional[list[int]], str]:
+    """Valida que el mazo contenga IDs numéricos válidos, tamaño permitido y máx. 4 copias."""
+    if not isinstance(deck, list):
+        return False, None, "Formato de mazo inválido."
+    clean_deck: list[int] = []
+    for raw_id in deck:
+        try:
+            cid = int(raw_id)
+        except (TypeError, ValueError):
+            return False, None, "El mazo contiene IDs de carta inválidos."
+        if cid <= 0 or cid > 100_000:
+            return False, None, "El mazo contiene un ID de carta fuera de rango."
+        clean_deck.append(cid)
+
+    if strict_ranked:
+        if len(clean_deck) != RANKED_DECK_SIZE:
+            return False, None, f"El mazo para Ranked debe tener exactamente {RANKED_DECK_SIZE} cartas."
+    else:
+        if len(clean_deck) < 1 or len(clean_deck) > 60:
+            return False, None, "El mazo debe tener entre 1 y 60 cartas."
+
+    counts = Counter(clean_deck)
+    over_limit = [cid for cid, cnt in counts.items() if cnt > MAX_CARD_COPIES]
+    if over_limit:
+        return False, None, f"El mazo excede el límite de {MAX_CARD_COPIES} copias por carta (ID {over_limit[0]})."
+    return True, clean_deck, ""
 
 
 class Room:
@@ -49,6 +87,9 @@ class Room:
         self.p1_uid = p1_uid
         self.p2_uid = p2_uid
 
+        self.active_role = 0
+        self.turn_count = 1
+        self.created_at = time.time()
         self.finished = False
         self.reports: dict[WebSocket, int] = {}
         self.consensus_task: Optional[asyncio.Task] = None
@@ -88,6 +129,7 @@ class RoomManager:
         # Sesiones conectadas por WebSocket
         self.ws_sessions: dict[WebSocket, dict] = {}
         self.user_sockets: dict[int, WebSocket] = {}
+        self.pending_reconnects: dict[int, dict] = {}
 
         self._ranked_worker_task: Optional[asyncio.Task] = None
 
@@ -115,6 +157,15 @@ class RoomManager:
         uid = int(payload["user_id"])
         db_name = get_username_by_id(uid)
         username = db_name or payload.get("username") or f"Jugador_{uid}"
+
+        # Invalidar sesión previa si la misma cuenta se conecta desde otro socket
+        old_ws = self.user_sockets.get(uid)
+        if old_ws is not None and old_ws != ws and old_ws in self.ws_sessions:
+            self.ws_sessions[old_ws] = {
+                "user_id": None,
+                "username": "Invitado",
+                "authenticated": False,
+            }
 
         self.ws_sessions[ws] = {
             "user_id": uid,
@@ -237,22 +288,30 @@ class RoomManager:
             await send_message(ws, {"type": "ERROR", "message": "Ya estás dentro de una partida."})
             return None
 
+        ok_deck, clean_deck, err_msg = _validate_deck_payload(deck, strict_ranked=False)
+        if not ok_deck:
+            await send_message(ws, {"type": "ERROR", "code": "INVALID_DECK", "message": err_msg})
+            return None
+
         if self.waiting_player is None:
             logging.info(f"Jugador '{player_name}' esperando partida casual...")
-            self.waiting_player = (ws, player_name, deck)
+            self.waiting_player = (ws, player_name, clean_deck)
             return None
 
         if self.waiting_player[0] == ws:
             return None
 
         p1_ws, p1_name, p1_deck = self.waiting_player
-        self.waiting_player = None
-
         s1 = self.get_session(p1_ws)
         s2 = self.get_session(ws)
+        if s1.get("user_id") is not None and s1.get("user_id") == s2.get("user_id"):
+            await send_message(ws, {"type": "ERROR", "message": "No puedes emparejarte contra tu propia cuenta."})
+            return None
+
+        self.waiting_player = None
         return await self._start_match(
             p1_ws, p1_name, p1_deck,
-            ws, player_name, deck,
+            ws, player_name, clean_deck,
             match_mode="casual",
             p1_uid=s1.get("user_id"),
             p2_uid=s2.get("user_id"),
@@ -272,6 +331,11 @@ class RoomManager:
             await send_message(ws, {"type": "ERROR", "message": "Ya estás en una partida."})
             return
 
+        ok_deck, clean_deck, err_msg = _validate_deck_payload(deck, strict_ranked=False)
+        if not ok_deck:
+            await send_message(ws, {"type": "ERROR", "code": "INVALID_DECK", "message": err_msg})
+            return
+
         self._clear_ws_waits(ws)
         session = self.get_session(ws)
         effective_name = session["username"] if session.get("authenticated") else (player_name or "Invitado")
@@ -281,7 +345,7 @@ class RoomManager:
             "ws": ws,
             "user_id": session.get("user_id"),
             "player_name": effective_name,
-            "deck": deck,
+            "deck": clean_deck,
             "created_at": time.time(),
         }
         logging.info(f"Sala privada '{code}' creada por '{effective_name}'")
@@ -290,6 +354,11 @@ class RoomManager:
     async def join_private_room(self, ws: WebSocket, room_code: str, player_name: str, deck: list):
         if ws in self.client_to_room:
             await send_message(ws, {"type": "ERROR", "message": "Ya estás en una partida."})
+            return
+
+        ok_deck, clean_deck, err_msg = _validate_deck_payload(deck, strict_ranked=False)
+        if not ok_deck:
+            await send_message(ws, {"type": "ERROR", "code": "INVALID_DECK", "message": err_msg})
             return
 
         code_clean = (room_code or "").strip().upper()
@@ -317,7 +386,7 @@ class RoomManager:
 
         await self._start_match(
             room_info["ws"], room_info["player_name"], room_info["deck"],
-            ws, effective_name, deck,
+            ws, effective_name, clean_deck,
             match_mode="friendly",
             p1_uid=room_info.get("user_id"),
             p2_uid=session.get("user_id"),
@@ -360,13 +429,18 @@ class RoomManager:
             await send_message(ws, {"type": "ERROR", "message": "Ya estás dentro de una partida."})
             return
 
+        ok_deck, clean_deck, err_msg = _validate_deck_payload(deck, strict_ranked=False)
+        if not ok_deck:
+            await send_message(ws, {"type": "ERROR", "code": "INVALID_DECK", "message": err_msg})
+            return
+
         challenge_id = str(uuid.uuid4())[:8]
         self.pending_challenges[challenge_id] = {
             "id": challenge_id,
             "from_ws": ws,
             "from_uid": from_uid,
             "from_username": from_name,
-            "from_deck": deck,
+            "from_deck": clean_deck,
             "to_uid": target_uid,
             "created_at": time.time(),
         }
@@ -389,6 +463,11 @@ class RoomManager:
             await send_message(ws, {"type": "ERROR", "code": "AUTH_REQUIRED", "message": "Sesión requerida."})
             return
 
+        ok_deck, clean_deck, err_msg = _validate_deck_payload(deck, strict_ranked=False)
+        if not ok_deck:
+            await send_message(ws, {"type": "ERROR", "code": "INVALID_DECK", "message": err_msg})
+            return
+
         my_uid = int(session["user_id"])
         ch = self.pending_challenges.get(challenge_id)
         if not ch or ch["to_uid"] != my_uid:
@@ -404,7 +483,7 @@ class RoomManager:
         self.pending_challenges.pop(challenge_id, None)
         await self._start_match(
             from_ws, ch["from_username"], ch["from_deck"],
-            ws, session["username"], deck,
+            ws, session["username"], clean_deck,
             match_mode="friendly",
             p1_uid=ch["from_uid"],
             p2_uid=my_uid,
@@ -448,6 +527,11 @@ class RoomManager:
             await send_message(ws, {"type": "ERROR", "message": "Ya estás dentro de una partida."})
             return
 
+        ok_deck, clean_deck, err_msg = _validate_deck_payload(deck, strict_ranked=True)
+        if not ok_deck:
+            await send_message(ws, {"type": "ERROR", "code": "INVALID_DECK", "message": err_msg})
+            return
+
         self._clear_ws_waits(ws)
         uid = int(session["user_id"])
         stats = get_or_create_season_stats(uid)
@@ -456,7 +540,7 @@ class RoomManager:
             "ws": ws,
             "user_id": uid,
             "username": session["username"],
-            "deck": deck,
+            "deck": clean_deck,
             "elo": int(stats["elo"]),
             "rango": stats["rango"],
             "joined_at": time.time(),
@@ -628,7 +712,22 @@ class RoomManager:
             elif p2_connected and not p1_connected:
                 winner_role = room.p2_role
             elif len(room.reports) == 1:
-                winner_role = next(iter(room.reports.values()))
+                reporter_ws, claimed_winner = next(iter(room.reports.items()))
+                reporter_role = room.role_for_ws(reporter_ws)
+                # Si ambos siguen conectados, solo aceptar un reporte unilateral si es rendición
+                if reporter_role is not None and claimed_winner != reporter_role:
+                    winner_role = claimed_winner
+                else:
+                    room.finished = True
+                    self._close_room_cleanly(room)
+                    conflict_msg = {
+                        "type": "RANKED_CONFLICT",
+                        "message": "No hubo confirmación del rival. No se aplicaron cambios de ELO.",
+                    }
+                    await send_message(room.p1_ws, conflict_msg)
+                    await send_message(room.p2_ws, conflict_msg)
+                    logging.warning(f"Reporte unilateral sin confirmar en ranked {room.room_id}")
+                    return
             else:
                 return
 
@@ -640,6 +739,10 @@ class RoomManager:
         if room.finished:
             return
         room.finished = True
+
+        duration = time.time() - room.created_at
+        if duration < MIN_RANKED_DURATION_WARNING_SECONDS:
+            logging.warning(f"Partida ranked {room.room_id} terminó muy rápido ({duration:.1f}s, reason={reason})")
 
         if room.consensus_task and not room.consensus_task.done():
             room.consensus_task.cancel()
@@ -686,15 +789,70 @@ class RoomManager:
             self.client_to_room.pop(room.p1_ws, None)
         if self.client_to_room.get(room.p2_ws) == room:
             self.client_to_room.pop(room.p2_ws, None)
+        for uid, info in list(self.pending_reconnects.items()):
+            if info.get("room") == room:
+                t = info.get("task")
+                if t and not t.done():
+                    t.cancel()
+                self.pending_reconnects.pop(uid, None)
+
+    async def _wait_reconnect_timeout(self, room: Room, disconnected_uid: int, opponent_ws: WebSocket):
+        try:
+            await asyncio.sleep(RECONNECT_GRACE_SECONDS)
+            if room.finished or disconnected_uid not in self.pending_reconnects:
+                return
+            self.pending_reconnects.pop(disconnected_uid, None)
+            if opponent_ws in self.ws_sessions:
+                await send_message(opponent_ws, {"type": "OPPONENT_DISCONNECTED"})
+                opp_role = room.role_for_ws(opponent_ws)
+                if opp_role is not None:
+                    await self._finalize_ranked_room(room, winner_role=opp_role, reason="opponent_disconnected")
+                    return
+            self._close_room_cleanly(room)
+        except asyncio.CancelledError:
+            return
+
+    async def try_reattach_user(self, ws: WebSocket, user_id: int) -> bool:
+        """Reconecta un jugador que cayó durante la ventana de gracia a su sala Ranked activa."""
+        info = self.pending_reconnects.pop(int(user_id), None)
+        if not info:
+            return False
+        task = info.get("task")
+        if task and not task.done():
+            task.cancel()
+        room: Room = info["room"]
+        if room.finished:
+            return False
+        old_ws = info["old_ws"]
+        if room.p1_ws == old_ws:
+            room.p1_ws = ws
+        elif room.p2_ws == old_ws:
+            room.p2_ws = ws
+        else:
+            return False
+        self.client_to_room.pop(old_ws, None)
+        self.client_to_room[ws] = room
+        opponent_ws = room.get_opponent_ws(ws)
+        await send_message(ws, {
+            "type": "RECONNECTED",
+            "room_id": room.room_id,
+            "active_player": room.active_role,
+            "player_role": room.role_for_ws(ws),
+        })
+        if opponent_ws and opponent_ws in self.ws_sessions:
+            await send_message(opponent_ws, {"type": "OPPONENT_RECONNECTED"})
+        logging.info(f"Jugador uid={user_id} reconectado a sala Ranked {room.room_id}.")
+        return True
 
     async def handle_disconnect(self, ws: WebSocket):
         self._clear_ws_waits(ws)
 
         session = self.ws_sessions.pop(ws, None)
+        disconnected_uid = None
         if session and session.get("user_id") is not None:
-            uid = int(session["user_id"])
-            if self.user_sockets.get(uid) == ws:
-                self.user_sockets.pop(uid, None)
+            disconnected_uid = int(session["user_id"])
+            if self.user_sockets.get(disconnected_uid) == ws:
+                self.user_sockets.pop(disconnected_uid, None)
 
         room = self.client_to_room.get(ws)
         if room:
@@ -703,6 +861,28 @@ class RoomManager:
             # Si es partida ranked aún no finalizada y el oponente sigue conectado
             if room.match_mode == "ranked" and not room.finished:
                 if opponent_ws and opponent_ws in self.ws_sessions:
+                    # Si aún no hubo reportes de fin de partida y tenemos user_id, dar ventana de reconexión
+                    if disconnected_uid is not None and not room.reports:
+                        try:
+                            loop = asyncio.get_running_loop()
+                            task = loop.create_task(self._wait_reconnect_timeout(room, disconnected_uid, opponent_ws))
+                            self.pending_reconnects[disconnected_uid] = {
+                                "room": room,
+                                "old_ws": ws,
+                                "task": task,
+                            }
+                            await send_message(opponent_ws, {
+                                "type": "OPPONENT_RECONNECTING",
+                                "seconds": int(RECONNECT_GRACE_SECONDS),
+                            })
+                            logging.info(
+                                f"Jugador uid={disconnected_uid} desconectado en ranked {room.room_id}; "
+                                f"ventana de reconexión de {int(RECONNECT_GRACE_SECONDS)}s iniciada."
+                            )
+                            return
+                        except RuntimeError:
+                            pass
+
                     await send_message(opponent_ws, {"type": "OPPONENT_DISCONNECTED"})
                     opp_role = room.role_for_ws(opponent_ws)
                     # Si el desconectado no reportó o reconoció derrota, gana quien permanece conectado de inmediato
@@ -752,19 +932,38 @@ async def websocket_endpoint(websocket: WebSocket):
                 "user_id": session["user_id"],
                 "username": session["username"],
             })
+            await room_manager.try_reattach_user(websocket, session["user_id"])
         else:
             await send_message(websocket, {
                 "type": "AUTH_ERROR",
                 "message": "Token JWT inválido o expirado.",
             })
 
+    msg_timestamps: deque[float] = deque()
     try:
         while True:
             raw_data = await websocket.receive_text()
+            if len(raw_data.encode("utf-8")) > MAX_WS_MESSAGE_BYTES:
+                logging.warning(f"Mensaje WebSocket demasiado grande desde {client_host}")
+                await send_message(websocket, {"type": "ERROR", "code": "PAYLOAD_TOO_LARGE", "message": "Mensaje demasiado grande."})
+                continue
+
+            now_mono = time.monotonic()
+            cutoff = now_mono - WS_RATE_WINDOW_SECONDS
+            while msg_timestamps and msg_timestamps[0] < cutoff:
+                msg_timestamps.popleft()
+            if len(msg_timestamps) >= WS_RATE_MAX_MSGS:
+                logging.warning(f"Rate limit WebSocket excedido por {client_host}")
+                await send_message(websocket, {"type": "ERROR", "code": "RATE_LIMITED", "message": "Demasiados mensajes por segundo."})
+                continue
+            msg_timestamps.append(now_mono)
+
             try:
                 msg = json.loads(raw_data)
             except json.JSONDecodeError:
                 logging.error(f"JSON inválido desde {client_host}")
+                continue
+            if not isinstance(msg, dict):
                 continue
 
             msg_type = msg.get("type")
@@ -772,11 +971,22 @@ async def websocket_endpoint(websocket: WebSocket):
             if msg_type == "AUTH":
                 ok, session = room_manager.authenticate_ws(websocket, msg.get("token", ""))
                 if ok and session:
+                    import os
+                    server_ver = os.getenv("APP_VERSION", "0.2.0-beta")
+                    client_ver = str(msg.get("client_version", "") or "").strip()
+                    mismatch = bool(client_ver and client_ver != server_ver)
+                    if mismatch:
+                        logging.warning(
+                            f"Versión distinta en AUTH uid={session['user_id']}: cliente={client_ver}, servidor={server_ver}"
+                        )
                     await send_message(websocket, {
                         "type": "AUTH_OK",
                         "user_id": session["user_id"],
                         "username": session["username"],
+                        "server_version": server_ver,
+                        "version_mismatch": mismatch,
                     })
+                    await room_manager.try_reattach_user(websocket, session["user_id"])
                 else:
                     await send_message(websocket, {
                         "type": "AUTH_ERROR",
@@ -837,21 +1047,66 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg_type == "MATCH_RESULT":
                 await room_manager.handle_match_result(websocket, msg.get("winner_role"))
 
+            elif msg_type == "SURRENDER":
+                room = room_manager.get_room(websocket)
+                if not room or room.finished:
+                    continue
+                sender_role = room.role_for_ws(websocket)
+                if sender_role is None:
+                    continue
+                winner_role = 1 - sender_role
+                opponent_ws = room.get_opponent_ws(websocket)
+                if opponent_ws and opponent_ws in room_manager.ws_sessions:
+                    await send_message(opponent_ws, {
+                        "type": "OPPONENT_DISCONNECTED",
+                        "reason": "surrender",
+                    })
+                if room.match_mode == "ranked":
+                    await room_manager._finalize_ranked_room(
+                        room, winner_role=winner_role, reason="surrender"
+                    )
+                else:
+                    room.finished = True
+                    room_manager._close_room_cleanly(room)
+                logging.info(
+                    f"Jugador rol={sender_role} se rindió en sala {room.room_id}. Gana rol={winner_role}."
+                )
+
             elif msg_type in ("GAME_ACTION", "END_TURN"):
                 room = room_manager.get_room(websocket)
-                if room:
-                    opponent_ws = room.get_opponent_ws(websocket)
-                    if msg_type == "GAME_ACTION":
-                        relay_msg = {
-                            "type": "OPPONENT_ACTION",
-                            "action": msg.get("action"),
-                            "data": msg.get("data"),
-                        }
-                    else:
-                        relay_msg = msg  # END_TURN
+                if not room or room.finished:
+                    continue
 
-                    if opponent_ws:
-                        await send_message(opponent_ws, relay_msg)
+                sender_role = room.role_for_ws(websocket)
+                if sender_role is None or sender_role != room.active_role:
+                    logging.warning(f"Acción fuera de turno en sala {room.room_id} por {client_host}")
+                    await send_message(websocket, {
+                        "type": "ERROR",
+                        "code": "NOT_YOUR_TURN",
+                        "message": "No es tu turno.",
+                    })
+                    continue
+
+                opponent_ws = room.get_opponent_ws(websocket)
+                if msg_type == "GAME_ACTION":
+                    action_name = msg.get("action")
+                    if not isinstance(action_name, str) or not action_name:
+                        continue
+                    relay_msg = {
+                        "type": "OPPONENT_ACTION",
+                        "action": action_name,
+                        "data": msg.get("data"),
+                    }
+                else:
+                    room.active_role = 1 - room.active_role
+                    room.turn_count += 1
+                    relay_msg = {"type": "END_TURN", "active_player": room.active_role}
+                    raw_hash = msg.get("state_hash")
+                    if isinstance(raw_hash, str) and 1 <= len(raw_hash) <= 64:
+                        relay_msg["state_hash"] = raw_hash
+
+                if opponent_ws:
+                    await send_message(opponent_ws, relay_msg)
 
     except WebSocketDisconnect:
         logging.info(f"Cliente WebSocket desconectado: {client_host}")

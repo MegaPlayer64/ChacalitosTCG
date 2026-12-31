@@ -38,8 +38,13 @@
       "opening_hand": [
         8,
         7,
-        14,
-        41
+        41,
+        34
+      ],
+      "starting_energy": 6,
+      "initial_board": [
+        {"card_id": 14, "owner_id": 0, "x": 1, "y": 2, "hp": 7},
+        {"card_id": 1, "owner_id": 1, "x": 3, "y": 2}
       ],
       "reward": {
         "coins": 30,
@@ -82,7 +87,7 @@
             "deploy_zone"
           ],
           "lines": [
-            "Partamos bajando una tropa. Selecciona a Naty y colócalo en tu zona de despliegue."
+            "Ya te dejé a Sofi (Rango 2, un poco herida) en mesa y 6 de Energía. Primero baja a Naty (1E) en tu zona de despliegue."
           ]
         },
         {
@@ -109,8 +114,8 @@
             "side": "player"
           },
           "lines": [
-            "Cuando tengas un enemigo en el rango, selecciona tu unidad y luego selecciona el objetivo para Atacar.",
-            "Dato clave: baja a Sofi cuando puedas. Tiene Rango 2, así que puede pegar a distancia sin exponerse al frente."
+            "Cuando tengas un enemigo en rango, selecciona tu unidad y haz clic en el objetivo para Atacar.",
+            "Fíjate en Sofi en tu tablero: tiene Rango 2, así que ya alcanza a Jose sin exponerse al frente."
           ]
         },
         {
@@ -213,8 +218,13 @@
       "opening_hand": [
         52,
         22,
-        12,
+        55,
         7
+      ],
+      "starting_energy": 7,
+      "initial_board": [
+        {"card_id": 12, "owner_id": 0, "x": 1, "y": 3},
+        {"card_id": 16, "owner_id": 1, "x": 4, "y": 2}
       ],
       "reward": {
         "coins": 40,
@@ -242,7 +252,7 @@
             "hand"
           ],
           "lines": [
-            "Baja un Entorno como Zona de Juegos o Sala STEAM para darle mejoras pasivas a todo su grupo."
+            "Te di 7 de Energía para probar el combo completo ahora mismo: primero baja Zona de Juegos (4E) o Sala STEAM (3E) para potenciar a todo su grupo."
           ]
         },
         {
@@ -264,16 +274,19 @@
         },
         {
           "step_id": "l2_activa",
-          "trigger": "on_turn_start",
-          "turn": 3,
-          "side": "player",
+          "trigger": "on_dialog_closed",
+          "after_step": "l2_rin",
           "speaker": "Dante",
           "speaker_card_id": 7,
+          "fallback_turn": {
+            "turn": 2,
+            "side": "player"
+          },
           "highlight": [
             "active_skill_btn"
           ],
           "lines": [
-            "Otra mecánica clave: cartas como Stefano tienen Habilidades Activas en el tablero. Selecciónalo en mesa para activar su efecto antes de atacar."
+            "Además, Stefano ya está en mesa y tiene una Habilidad [Activa]. Selecciónalo y actívala antes de atacar."
           ]
         },
         {
@@ -341,11 +354,17 @@
         30
       ],
       "opening_hand": [
-        7,
         88,
-        8,
-        9,
-        69
+        69,
+        44,
+        7
+      ],
+      "starting_energy": 9,
+      "initial_board": [
+        {"card_id": 7, "owner_id": 0, "x": 0, "y": 2},
+        {"card_id": 8, "owner_id": 0, "x": 1, "y": 1},
+        {"card_id": 9, "owner_id": 0, "x": 1, "y": 3},
+        {"card_id": 17, "owner_id": 1, "x": 4, "y": 2}
       ],
       "reward": {
         "coins": 50,
@@ -363,8 +382,8 @@
             "hand"
           ],
           "lines": [
-            "Con tus mismos Dante, Naty y Ami del mazo inicial puedes invocar cartas mucho más fuertes.",
-            "Para bajar una Evolución como Dante (Olimpiadas), puedes colocar la carta directo o colocarlo sobre un Dante para habilidades extra"
+            "¡Ya tienes a Dante, Naty y Ami desplegados en mesa y 9 de Energía para probar todo este turno!",
+            "Empieza evolucionando a Dante: juega Dante (Olimpiadas) (4E) directamente encima del Dante que está en tu tablero."
           ]
         },
         {
@@ -378,8 +397,8 @@
             "side": "player"
           },
           "lines": [
-            "Para las Fusiones como Naty & Ami (Danza), necesitas controlar a ambos personajes en mesa al mismo tiempo.",
-            "¡Júntalas en el tablero e invoca la Fusión encima!"
+            "Para las Fusiones como Naty & Ami (Danza) (5E), necesitas controlar a ambos personajes en mesa al mismo tiempo.",
+            "Naty y Ami ya están listas en tu tablero: ¡invoca la Fusión encima de cualquiera de ellas!"
           ]
         },
         {

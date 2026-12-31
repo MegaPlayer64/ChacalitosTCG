@@ -143,3 +143,24 @@ class BattlePassManager:
         self._save_profile()
         print(f">> [Battle Pass]: Recompensa del Nivel {level} reclamada: {reward.get('label')}")
         return True
+
+    def add_bonus_exp(self, amount: int) -> dict:
+        """Otorga EXP adicional (ej. por misiones semanales de temporada) y sube de nivel si corresponde."""
+        exp_gained = max(0, int(amount))
+        bp = self.profile_data.setdefault("battle_pass", {})
+        exp_per_lvl = int(self.season_config.get("exp_per_level", 100))
+        max_lvl = int(self.season_config.get("max_level", 30))
+
+        if bp.get("level", 1) >= max_lvl:
+            return {"exp_gained": 0, "level_up": False, "new_level": max_lvl}
+
+        bp["exp"] = int(bp.get("exp", 0)) + exp_gained
+        leveled_up = False
+        while bp["exp"] >= exp_per_lvl and bp["level"] < max_lvl:
+            bp["exp"] -= exp_per_lvl
+            bp["level"] += 1
+            leveled_up = True
+            print(f">> [Battle Pass]: ¡Subiste al Nivel {bp['level']}!")
+
+        self._save_profile()
+        return {"exp_gained": exp_gained, "level_up": leveled_up, "new_level": bp["level"]}
