@@ -156,7 +156,7 @@ class MenuPrincipal(Screen):
         if ruta_logo:
             imagen_logo = Image(
                 source=ruta_logo,
-                size_hint_y=0.28,
+                size_hint_y=0.26,
                 allow_stretch=True,
                 keep_ratio=True,
             )
@@ -166,8 +166,8 @@ class MenuPrincipal(Screen):
             lbl_titulo_fallback = Label(
                 text="[b]CHACALITOS TCG[/b]",
                 markup=True,
-                font_size='32sp',
-                size_hint_y=0.23,
+                font_size='28sp',
+                size_hint_y=0.22,
                 color=(0.9, 0.8, 0.2, 1),
             )
             layout_global.add_widget(lbl_titulo_fallback)
@@ -177,60 +177,54 @@ class MenuPrincipal(Screen):
         # =====================================================================
         zona_central = BoxLayout(
             orientation='horizontal',
-            spacing=18,
-            size_hint_y=0.64,
+            spacing=dp(14),
+            size_hint_y=0.68,
         )
 
         # Espaciador izquierdo dinámico (centra el menú cuando el submenú está cerrado)
         self.espaciador_izq = BoxLayout(size_hint_x=0.26)
         zona_central.add_widget(self.espaciador_izq)
 
-        # -- Columna Principal de Navegación (6 botones limpios) --
+        # -- Columna Principal de Navegación (6 botones proporcionales para no tapar el logo en móvil) --
         self.panel_principal = BoxLayout(
             orientation='vertical',
-            spacing=dp(7),
+            spacing=dp(5),
             size_hint_x=0.48,
         )
 
         self.btn_jugar_principal = Button(
             text="⚔️  JUGAR   ▸",
-            font_size='16sp',
+            font_size='15sp',
             bold=True,
-            size_hint_y=None,
-            height=dp(44),
+            size_hint_y=1.15,
             background_color=(0.20, 0.58, 0.88, 1),
         )
         self.btn_tutorial_principal = Button(
             text="🎓  TUTORIAL (Lección 0/4)",
-            font_size='13sp',
+            font_size='12sp',
             bold=True,
-            size_hint_y=None,
-            height=dp(40),
+            size_hint_y=1.0,
             background_color=(0.16, 0.62, 0.46, 1),
         )
         self.btn_mazos = Button(
             text="🃏  COLECCIÓN Y MAZOS",
-            font_size='13sp',
-            size_hint_y=None,
-            height=dp(40),
+            font_size='12sp',
+            size_hint_y=1.0,
         )
         self.btn_gacha = Button(
             text="🛒  TIENDA / BANNERS",
-            font_size='13sp',
-            size_hint_y=None,
-            height=dp(40),
+            font_size='12sp',
+            size_hint_y=1.0,
         )
         btn_opciones = Button(
             text="⚙️  OPCIONES",
-            font_size='13sp',
-            size_hint_y=None,
-            height=dp(38),
+            font_size='12sp',
+            size_hint_y=0.95,
         )
         btn_salir = Button(
             text="🚪  SALIR",
-            font_size='13sp',
-            size_hint_y=None,
-            height=dp(36),
+            font_size='12sp',
+            size_hint_y=0.90,
             background_color=(0.55, 0.22, 0.22, 1),
         )
 
@@ -247,32 +241,31 @@ class MenuPrincipal(Screen):
         self.panel_principal.add_widget(self.btn_gacha)
         self.panel_principal.add_widget(btn_opciones)
         self.panel_principal.add_widget(btn_salir)
-        self.panel_principal.add_widget(BoxLayout())  # Empuja los botones hacia arriba ordenadamente
         zona_central.add_widget(self.panel_principal)
 
         # -- Panel Lateral Desplegable: Selección de Modo de Juego --
         self.panel_modos = BoxLayout(
             orientation='vertical',
-            spacing=10,
-            padding=[14, 12, 14, 12],
+            spacing=dp(6),
+            padding=[dp(12), dp(10), dp(12), dp(10)],
             size_hint_x=0.001,
             opacity=0.0,
             disabled=True,
         )
         with self.panel_modos.canvas.before:
             Color(0.10, 0.13, 0.20, 0.92)
-            self._bg_modos = RoundedRectangle(pos=self.panel_modos.pos, size=self.panel_modos.size, radius=[12])
+            self._bg_modos = RoundedRectangle(pos=self.panel_modos.pos, size=self.panel_modos.size, radius=[dp(12)])
         self.panel_modos.bind(
             pos=lambda inst, val: setattr(self._bg_modos, 'pos', val),
             size=lambda inst, val: setattr(self._bg_modos, 'size', val),
         )
 
         # Cabecera del submenú lateral
-        cabecera_modos = BoxLayout(orientation='horizontal', size_hint_y=None, height=32)
+        cabecera_modos = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(30), spacing=dp(6))
         lbl_modos = Label(
             text="[b]ELIGE MODO DE JUEGO[/b]",
             markup=True,
-            font_size='14sp',
+            font_size='13sp',
             color=(0.55, 0.82, 1.0, 1),
             halign='left',
             valign='middle',
@@ -281,9 +274,9 @@ class MenuPrincipal(Screen):
 
         btn_cerrar_modos = Button(
             text="✕",
-            font_size='14sp',
+            font_size='13sp',
             size_hint=(None, None),
-            size=(32, 30),
+            size=(dp(30), dp(28)),
             background_color=(0.45, 0.25, 0.25, 1),
         )
         btn_cerrar_modos.bind(on_release=lambda x: self.cerrar_panel_jugar())
@@ -326,13 +319,12 @@ class MenuPrincipal(Screen):
             btn_modo = Button(
                 text=texto_modo,
                 markup=True,
-                font_size='13sp',
+                font_size='12sp',
                 bold=True,
-                size_hint_y=None,
-                height=48,
+                size_hint_y=1,
                 halign='left',
                 valign='middle',
-                padding=[12, 0],
+                padding=[dp(10), dp(2)],
                 background_color=color_btn,
             )
             btn_modo.bind(size=btn_modo.setter('text_size'))

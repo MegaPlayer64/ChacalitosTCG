@@ -12,6 +12,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.spinner import Spinner
 from kivy.uix.popup import Popup
 from kivy.graphics import Color, RoundedRectangle
+from kivy.metrics import dp
 
 from src.interfaces.controllers.online_controller import OnlineController, DEFAULT_WS_URL
 from src.domain.grid_background import FondoCuadriculado
@@ -51,15 +52,15 @@ class OnlineLobbyScreen(Screen):
         self._bind_controller_callbacks()
 
         # --- LAYOUT PRINCIPAL ---
-        self.layout_global = BoxLayout(orientation='vertical', padding=[24, 16, 24, 16], spacing=10)
+        self.layout_global = BoxLayout(orientation='vertical', padding=[dp(14), dp(10), dp(14), dp(10)], spacing=dp(8))
 
         # 1. Cabecera y Badge de Temporada
-        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=58, spacing=12)
-        title_box = BoxLayout(orientation='vertical', size_hint_x=0.6)
+        header = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(48), spacing=dp(10))
+        title_box = BoxLayout(orientation='vertical', size_hint_x=0.60, spacing=dp(2))
         lbl_titulo = Label(
             text="[b]LOBBY MULTIJUGADOR[/b]",
             markup=True,
-            font_size='24sp',
+            font_size='18sp',
             color=(0.95, 0.97, 1, 1),
             halign='left',
             valign='middle',
@@ -68,7 +69,7 @@ class OnlineLobbyScreen(Screen):
         self.lbl_estado = Label(
             text="Estado: Desconectado",
             markup=True,
-            font_size='14sp',
+            font_size='12sp',
             color=(0.85, 0.90, 0.96, 1),
             halign='left',
             valign='middle',
@@ -81,52 +82,52 @@ class OnlineLobbyScreen(Screen):
         self.lbl_season_badge = Label(
             text="[b]Temporada:[/b] Modo Invitado\nInicia sesión para Ranked",
             markup=True,
-            font_size='13sp',
+            font_size='11sp',
             color=(0.68, 0.84, 1, 1),
             halign='right',
             valign='middle',
-            size_hint_x=0.4,
+            size_hint_x=0.40,
         )
         self.lbl_season_badge.bind(size=self.lbl_season_badge.setter('text_size'))
         header.add_widget(self.lbl_season_badge)
         self.layout_global.add_widget(header)
 
         # 2. Barra de Configuración (Servidor / Nombre / Mazo / Conexión / Volver)
-        bar_config = BoxLayout(orientation='horizontal', size_hint_y=None, height=44, spacing=8)
+        bar_config = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(38), spacing=dp(6))
         self.input_server = TextInput(
             text=OnlineController.build_ws_url(CloudSyncManager.SERVER_URL),
             hint_text="Servidor WS (auto)",
-            font_size='13sp',
+            font_size='11sp',
             multiline=False,
-            size_hint_x=0.28,
+            size_hint_x=0.27,
             readonly=True,
         )
         self.input_name = TextInput(
             text=CloudSyncManager.get_current_user() if CloudSyncManager.is_logged_in() else "Invitado",
             hint_text="Nombre (auto)",
-            font_size='13sp',
+            font_size='11sp',
             multiline=False,
-            size_hint_x=0.18,
+            size_hint_x=0.17,
             readonly=True,
         )
         self.spn_deck = Spinner(
             text="Sin mazos guardados",
             values=[],
-            font_size='13sp',
+            font_size='11sp',
             size_hint_x=0.28,
         )
         self.btn_conectar = Button(
             text="CONECTAR",
-            font_size='13sp',
+            font_size='11sp',
             background_color=(0.18, 0.48, 0.82, 1),
             color=(1, 1, 1, 1),
-            size_hint_x=0.13,
+            size_hint_x=0.15,
         )
         self.btn_conectar.bind(on_release=self.toggle_conexion_manual)
 
         self.btn_cancelar = Button(
             text="VOLVER",
-            font_size='13sp',
+            font_size='11sp',
             background_color=(0.75, 0.15, 0.15, 1),
             color=(1, 1, 1, 1),
             size_hint_x=0.13,
@@ -141,10 +142,10 @@ class OnlineLobbyScreen(Screen):
         self.layout_global.add_widget(bar_config)
 
         # 3. Pestañas de Navegación
-        tab_bar = BoxLayout(orientation='horizontal', size_hint_y=None, height=42, spacing=8)
-        self.btn_tab_ranked = Button(text="COMPETITIVO (RANKED)", font_size='14sp', bold=True)
-        self.btn_tab_friendly = Button(text="AMISTOSO / SALAS", font_size='14sp', bold=True)
-        self.btn_tab_friends = Button(text="AMIGOS", font_size='14sp', bold=True)
+        tab_bar = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(36), spacing=dp(6))
+        self.btn_tab_ranked = Button(text="COMPETITIVO (RANKED)", font_size='12sp', bold=True)
+        self.btn_tab_friendly = Button(text="AMISTOSO / SALAS", font_size='12sp', bold=True)
+        self.btn_tab_friends = Button(text="AMIGOS", font_size='12sp', bold=True)
 
         self.btn_tab_ranked.bind(on_release=lambda x: self.cambiar_pestana("ranked"))
         self.btn_tab_friendly.bind(on_release=lambda x: self.cambiar_pestana("friendly"))
@@ -162,7 +163,7 @@ class OnlineLobbyScreen(Screen):
             self._rect_contenido = RoundedRectangle(
                 pos=self.panel_contenido.pos,
                 size=self.panel_contenido.size,
-                radius=[10, 10, 10, 10],
+                radius=[dp(10), dp(10), dp(10), dp(10)],
             )
         self.panel_contenido.bind(
             pos=lambda inst, v: setattr(self._rect_contenido, 'pos', inst.pos),
@@ -200,13 +201,13 @@ class OnlineLobbyScreen(Screen):
     # CONSTRUCCIÓN DE PESTAÑAS
     # =========================================================================
     def _construir_tab_ranked(self):
-        root = BoxLayout(orientation='vertical', padding=16, spacing=12)
+        root = BoxLayout(orientation='vertical', padding=dp(12), spacing=dp(8))
 
-        top_info = BoxLayout(orientation='horizontal', size_hint_y=None, height=64, spacing=12)
+        top_info = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(46), spacing=dp(8))
         self.lbl_ranked_info = Label(
             text="[b]Temporada Activa[/b]\nInicia sesión para competir por puntos ELO.",
             markup=True,
-            font_size='15sp',
+            font_size='12sp',
             color=(0.92, 0.95, 1, 1),
             halign='left',
             valign='middle',
@@ -217,7 +218,7 @@ class OnlineLobbyScreen(Screen):
 
         self.btn_buscar_ranked = Button(
             text="BUSCAR RANKED",
-            font_size='16sp',
+            font_size='13sp',
             bold=True,
             background_color=(0.15, 0.68, 0.25, 1),
             size_hint_x=0.25,
@@ -226,7 +227,7 @@ class OnlineLobbyScreen(Screen):
 
         self.btn_buscar_casual = Button(
             text="CASUAL RÁPIDA",
-            font_size='14sp',
+            font_size='12sp',
             background_color=(0.25, 0.50, 0.78, 1),
             size_hint_x=0.23,
         )
@@ -236,11 +237,11 @@ class OnlineLobbyScreen(Screen):
         top_info.add_widget(self.btn_buscar_casual)
         root.add_widget(top_info)
 
-        lb_header = BoxLayout(orientation='horizontal', size_hint_y=None, height=34, spacing=10)
+        lb_header = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(32), spacing=dp(8))
         lbl_lb = Label(
             text="[b]TOP CLASIFICATORIA DE TEMPORADA[/b]",
             markup=True,
-            font_size='15sp',
+            font_size='13sp',
             color=(1, 0.85, 0.3, 1),
             halign='left',
             valign='middle',
@@ -248,9 +249,9 @@ class OnlineLobbyScreen(Screen):
         lbl_lb.bind(size=lbl_lb.setter('text_size'))
         btn_refresh_lb = Button(
             text="Actualizar Top",
-            font_size='13sp',
+            font_size='11sp',
             size_hint_x=None,
-            width=140,
+            width=dp(116),
             background_color=(0.25, 0.30, 0.40, 1),
         )
         btn_refresh_lb.bind(on_release=lambda x: self.refrescar_competitivo())
@@ -259,24 +260,24 @@ class OnlineLobbyScreen(Screen):
         root.add_widget(lb_header)
 
         scroll = ScrollView()
-        self.grid_leaderboard = GridLayout(cols=1, spacing=6, size_hint_y=None)
+        self.grid_leaderboard = GridLayout(cols=1, spacing=dp(5), size_hint_y=None)
         self.grid_leaderboard.bind(minimum_height=self.grid_leaderboard.setter('height'))
         scroll.add_widget(self.grid_leaderboard)
         root.add_widget(scroll)
         return root
 
     def _construir_tab_friendly(self):
-        root = BoxLayout(orientation='horizontal', padding=16, spacing=16)
+        root = BoxLayout(orientation='horizontal', padding=dp(12), spacing=dp(12))
 
         # Panel izquierdo: Salas Privadas con código
-        panel_salas = BoxLayout(orientation='vertical', spacing=12, size_hint_x=0.45)
+        panel_salas = BoxLayout(orientation='vertical', spacing=dp(8), size_hint_x=0.45)
         lbl_salas = Label(
             text="[b]SALAS PRIVADAS (Con o sin cuenta)[/b]\nSin impacto en ELO competitivo.",
             markup=True,
-            font_size='15sp',
+            font_size='12sp',
             color=(0.75, 0.90, 1, 1),
             size_hint_y=None,
-            height=48,
+            height=dp(38),
             halign='left',
             valign='middle',
         )
@@ -285,10 +286,10 @@ class OnlineLobbyScreen(Screen):
 
         self.btn_crear_sala = Button(
             text="CREAR SALA PRIVADA",
-            font_size='15sp',
+            font_size='13sp',
             bold=True,
             size_hint_y=None,
-            height=48,
+            height=dp(40),
             background_color=(0.15, 0.65, 0.35, 1),
         )
         self.btn_crear_sala.bind(on_release=self.crear_sala_privada)
@@ -297,23 +298,23 @@ class OnlineLobbyScreen(Screen):
         self.lbl_codigo_sala = Label(
             text="Código activo: ---",
             markup=True,
-            font_size='18sp',
+            font_size='15sp',
             color=(1, 0.9, 0.35, 1),
             size_hint_y=None,
-            height=40,
+            height=dp(30),
         )
         panel_salas.add_widget(self.lbl_codigo_sala)
 
-        join_box = BoxLayout(orientation='horizontal', size_hint_y=None, height=44, spacing=8)
+        join_box = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(38), spacing=dp(6))
         self.input_room_code = TextInput(
             hint_text="Código (ej: A7B2C9)",
             multiline=False,
-            font_size='15sp',
+            font_size='13sp',
             size_hint_x=0.6,
         )
         self.btn_unirse_sala = Button(
             text="UNIRSE",
-            font_size='15sp',
+            font_size='13sp',
             bold=True,
             size_hint_x=0.4,
             background_color=(0.20, 0.50, 0.85, 1),
@@ -325,9 +326,9 @@ class OnlineLobbyScreen(Screen):
 
         self.btn_cancelar_espera = Button(
             text="CANCELAR ESPERA",
-            font_size='14sp',
+            font_size='12sp',
             size_hint_y=None,
-            height=40,
+            height=dp(36),
             background_color=(0.65, 0.22, 0.22, 1),
             disabled=True,
         )
@@ -336,12 +337,12 @@ class OnlineLobbyScreen(Screen):
         panel_salas.add_widget(Label(size_hint_y=1))
 
         # Panel derecho: Desafiar amigos conectados
-        panel_desafios = BoxLayout(orientation='vertical', spacing=8, size_hint_x=0.55)
-        hdr = BoxLayout(orientation='horizontal', size_hint_y=None, height=34, spacing=8)
+        panel_desafios = BoxLayout(orientation='vertical', spacing=dp(6), size_hint_x=0.55)
+        hdr = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(32), spacing=dp(8))
         lbl_desafiar = Label(
             text="[b]AMIGOS EN LÍNEA PARA DESAFIAR[/b]",
             markup=True,
-            font_size='15sp',
+            font_size='12sp',
             color=(0.65, 1, 0.75, 1),
             halign='left',
             valign='middle',
@@ -349,9 +350,9 @@ class OnlineLobbyScreen(Screen):
         lbl_desafiar.bind(size=lbl_desafiar.setter('text_size'))
         btn_ref = Button(
             text="Actualizar",
-            font_size='13sp',
+            font_size='11sp',
             size_hint_x=None,
-            width=110,
+            width=dp(96),
             background_color=(0.25, 0.30, 0.40, 1),
         )
         btn_ref.bind(on_release=lambda x: self.refrescar_amigos())
@@ -360,7 +361,7 @@ class OnlineLobbyScreen(Screen):
         panel_desafios.add_widget(hdr)
 
         scroll_online = ScrollView()
-        self.grid_online_friends = GridLayout(cols=1, spacing=6, size_hint_y=None)
+        self.grid_online_friends = GridLayout(cols=1, spacing=dp(5), size_hint_y=None)
         self.grid_online_friends.bind(minimum_height=self.grid_online_friends.setter('height'))
         scroll_online.add_widget(self.grid_online_friends)
         panel_desafios.add_widget(scroll_online)
@@ -370,28 +371,28 @@ class OnlineLobbyScreen(Screen):
         return root
 
     def _construir_tab_friends(self):
-        root = BoxLayout(orientation='vertical', padding=16, spacing=10)
+        root = BoxLayout(orientation='vertical', padding=dp(12), spacing=dp(8))
 
         # Barra de búsqueda de usuarios
-        search_bar = BoxLayout(orientation='horizontal', size_hint_y=None, height=40, spacing=8)
+        search_bar = BoxLayout(orientation='horizontal', size_hint_y=None, height=dp(38), spacing=dp(6))
         self.input_search_user = TextInput(
             hint_text="Buscar jugador por nombre de usuario...",
             multiline=False,
-            font_size='14sp',
-            size_hint_x=0.68,
+            font_size='12sp',
+            size_hint_x=0.66,
         )
         self.input_search_user.bind(on_text_validate=self.buscar_usuarios)
         btn_buscar_usr = Button(
             text="BUSCAR",
-            font_size='14sp',
-            size_hint_x=0.16,
+            font_size='12sp',
+            size_hint_x=0.17,
             background_color=(0.20, 0.50, 0.85, 1),
         )
         btn_buscar_usr.bind(on_release=self.buscar_usuarios)
         btn_refresh_friends = Button(
             text="REFRESCAR",
-            font_size='14sp',
-            size_hint_x=0.16,
+            font_size='11sp',
+            size_hint_x=0.17,
             background_color=(0.25, 0.32, 0.42, 1),
         )
         btn_refresh_friends.bind(on_release=lambda x: self.refrescar_amigos())
@@ -401,27 +402,27 @@ class OnlineLobbyScreen(Screen):
         root.add_widget(search_bar)
 
         # Dos columnas: Resultados/Solicitudes (izq) y Lista de Amigos (der)
-        cols = BoxLayout(orientation='horizontal', spacing=14)
+        cols = BoxLayout(orientation='horizontal', spacing=dp(10))
 
-        left_col = BoxLayout(orientation='vertical', spacing=6, size_hint_x=0.48)
-        left_col.add_widget(Label(text="[b]Resultados de Búsqueda[/b]", markup=True, font_size='14sp', size_hint_y=None, height=24))
+        left_col = BoxLayout(orientation='vertical', spacing=dp(4), size_hint_x=0.48)
+        left_col.add_widget(Label(text="[b]Resultados de Búsqueda[/b]", markup=True, font_size='12sp', size_hint_y=None, height=dp(24)))
         scroll_search = ScrollView(size_hint_y=0.48)
-        self.grid_search_results = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        self.grid_search_results = GridLayout(cols=1, spacing=dp(4), size_hint_y=None)
         self.grid_search_results.bind(minimum_height=self.grid_search_results.setter('height'))
         scroll_search.add_widget(self.grid_search_results)
         left_col.add_widget(scroll_search)
 
-        left_col.add_widget(Label(text="[b]Solicitudes Recibidas[/b]", markup=True, font_size='14sp', size_hint_y=None, height=24))
+        left_col.add_widget(Label(text="[b]Solicitudes Recibidas[/b]", markup=True, font_size='12sp', size_hint_y=None, height=dp(24)))
         scroll_req = ScrollView(size_hint_y=0.52)
-        self.grid_friend_requests = GridLayout(cols=1, spacing=5, size_hint_y=None)
+        self.grid_friend_requests = GridLayout(cols=1, spacing=dp(4), size_hint_y=None)
         self.grid_friend_requests.bind(minimum_height=self.grid_friend_requests.setter('height'))
         scroll_req.add_widget(self.grid_friend_requests)
         left_col.add_widget(scroll_req)
 
-        right_col = BoxLayout(orientation='vertical', spacing=6, size_hint_x=0.52)
-        right_col.add_widget(Label(text="[b]Mis Amigos (Estado en Vivo)[/b]", markup=True, font_size='14sp', size_hint_y=None, height=24))
+        right_col = BoxLayout(orientation='vertical', spacing=dp(4), size_hint_x=0.52)
+        right_col.add_widget(Label(text="[b]Mis Amigos (Estado en Vivo)[/b]", markup=True, font_size='12sp', size_hint_y=None, height=dp(24)))
         scroll_friends = ScrollView()
-        self.grid_friends_list = GridLayout(cols=1, spacing=6, size_hint_y=None)
+        self.grid_friends_list = GridLayout(cols=1, spacing=dp(5), size_hint_y=None)
         self.grid_friends_list.bind(minimum_height=self.grid_friends_list.setter('height'))
         scroll_friends.add_widget(self.grid_friends_list)
         right_col.add_widget(scroll_friends)

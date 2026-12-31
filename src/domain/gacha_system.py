@@ -19,31 +19,31 @@ class GachaSystem:
         },
         "ALIANZAS": {
             "destacadas": {68, 69, 70, 72, 73, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 167, 169},
-            "tags_comunes": {"3_NAI", "Danza", "PlaceHolder"},
+            "tags_comunes": {"3_NAI", "Danza", "PlaceHolder", "Derma-patch"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
         "HALLOWEEN": {
             "destacadas": {81, 89, 91, 92, 152, 153, 154, 155, 177, 94, 95, 98, 135, 146, 147, 182},
-            "tags_comunes": {"Tralaleros", "PlaceHolder", "3_NAI"},
+            "tags_comunes": {"Tralaleros", "PlaceHolder", "3_NAI", "Derma-patch"},
             "comunes_extra": {82},  # Gorro Soviético (buscado por Helen Soviética #154)
             "permitir_excelencias": True,
         },
         "FERIA_LIBRO": {
             "destacadas": {75, 76, 77, 80, 101, 103, 104, 133, 139, 140, 173, 176, 179, 180},
-            "tags_comunes": {"Literatura", "Sucesores", "Nuevo"},
+            "tags_comunes": {"Jackpots", "Literatura", "Sucesores", "Nuevo"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
         "GALAS": {
             "destacadas": {121, 125, 131, 132, 157, 158, 159, 160, 161, 162, 163, 168, 171, 175, 177},
-            "tags_comunes": {"Mish-Neo", "Sucesores", "Jackpots"},
+            "tags_comunes": {"Mish-OG", "Mish-Neo", "Sucesores", "Tralaleros"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },
         "RAICES": {
             "destacadas": {66, 67, 79, 83, 84, 86, 87, 117, 142, 149, 178},
-            "tags_comunes": {"Mish-OG", "Cabezal de Tren", "Derma-patch"},
+            "tags_comunes": {"Mish-OG", "Cabezal de Tren", "Danza", "Derma-patch"},
             "comunes_extra": set(),
             "permitir_excelencias": True,
         },

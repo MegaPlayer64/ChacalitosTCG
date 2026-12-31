@@ -4,6 +4,8 @@ from kivy.uix.label import Label
 from kivy.uix.slider import Slider
 from kivy.uix.button import Button
 from kivy.uix.popup import Popup
+from kivy.uix.scrollview import ScrollView
+from kivy.metrics import dp
 # pyrefly: ignore [missing-import]
 from kivy.properties import StringProperty
 from src.domain.audio_manager import AudioManager
@@ -26,29 +28,34 @@ class PantallaOpciones(Screen):
         # ----------------------------------------
         # CONTENEDOR PRINCIPAL
         # ----------------------------------------
-        main_layout = BoxLayout(orientation='vertical', padding=32, spacing=14)
+        main_layout = BoxLayout(orientation='vertical', padding=[dp(20), dp(12), dp(20), dp(12)], spacing=dp(8))
 
         # Título principal
-        title_label = Label(text="OPCIONES GENERALES", font_size='26sp', size_hint_y=None, height=44)
+        title_label = Label(text="OPCIONES GENERALES", font_size='22sp', bold=True, size_hint_y=None, height=dp(36))
         main_layout.add_widget(title_label)
+
+        scroll = ScrollView(size_hint_y=1)
+        content = BoxLayout(orientation='vertical', spacing=dp(10), padding=[0, dp(4), 0, dp(4)], size_hint_y=None)
+        content.bind(minimum_height=content.setter('height'))
 
         # ----------------------------------------
         # SECCIÓN DE AUDIO
         # ----------------------------------------
-        audio_layout = BoxLayout(orientation='vertical', spacing=8)
+        audio_layout = BoxLayout(orientation='vertical', spacing=dp(6), size_hint_y=None)
+        audio_layout.bind(minimum_height=audio_layout.setter('height'))
         
         # Slider Música
-        self.music_label = Label(text="Música de Fondo: 50%", halign='left', valign='middle', size_hint_y=None, height=24)
+        self.music_label = Label(text="Música de Fondo: 50%", font_size='14sp', halign='left', valign='middle', size_hint_y=None, height=dp(26))
         self.music_label.bind(size=self.music_label.setter('text_size'))
         
-        self.music_slider = Slider(min=0.0, max=1.0, step=0.05, value=0.5, size_hint_y=None, height=34)
+        self.music_slider = Slider(min=0.0, max=1.0, step=0.05, value=0.5, size_hint_y=None, height=dp(38))
         self.music_slider.bind(value=self.on_slider_value_change)
         
         # Slider SFX
-        self.sfx_label = Label(text="Efectos de Sonido (SFX): 80%", halign='left', valign='middle', size_hint_y=None, height=24)
+        self.sfx_label = Label(text="Efectos de Sonido (SFX): 80%", font_size='14sp', halign='left', valign='middle', size_hint_y=None, height=dp(26))
         self.sfx_label.bind(size=self.sfx_label.setter('text_size'))
         
-        self.sfx_slider = Slider(min=0.0, max=1.0, step=0.05, value=0.8, size_hint_y=None, height=34)
+        self.sfx_slider = Slider(min=0.0, max=1.0, step=0.05, value=0.8, size_hint_y=None, height=dp(38))
         self.sfx_slider.bind(value=self.on_slider_value_change)
 
         audio_layout.add_widget(self.music_label)
@@ -56,15 +63,16 @@ class PantallaOpciones(Screen):
         audio_layout.add_widget(self.sfx_label)
         audio_layout.add_widget(self.sfx_slider)
         
-        main_layout.add_widget(audio_layout)
+        content.add_widget(audio_layout)
 
         # ----------------------------------------
         # SECCIÓN DE SISTEMA Y DESARROLLADOR
         # ----------------------------------------
-        account_layout = BoxLayout(orientation='vertical', padding=[0, 10, 0, 10], spacing=8)
+        account_layout = BoxLayout(orientation='vertical', padding=[0, dp(8), 0, dp(4)], spacing=dp(8), size_hint_y=None)
+        account_layout.bind(minimum_height=account_layout.setter('height'))
         
         # Etiqueta de la RAM
-        self.ram_label = Label(text=self.ram_text, halign='left', valign='middle', size_hint_y=None, height=24)
+        self.ram_label = Label(text=self.ram_text, font_size='13sp', halign='left', valign='middle', size_hint_y=None, height=dp(26))
         self.ram_label.bind(size=self.ram_label.setter('text_size'))
         account_layout.add_widget(self.ram_label)
 
@@ -75,7 +83,7 @@ class PantallaOpciones(Screen):
             halign='left',
             valign='middle',
             size_hint_y=None,
-            height=24,
+            height=dp(26),
         )
         lbl_dev.bind(size=lbl_dev.setter('text_size'))
         account_layout.add_widget(lbl_dev)
@@ -83,8 +91,9 @@ class PantallaOpciones(Screen):
         # Botón para la herramienta de desarrollo de arte y encuadre
         btn_art_dev = Button(
             text="🎨 Ajustar Arte de Cartas (Dev)", 
+            font_size='13sp',
             size_hint_y=None, 
-            height=42,
+            height=dp(42),
             background_color=(0.25, 0.60, 0.85, 1),
             bold=True
         )
@@ -92,12 +101,12 @@ class PantallaOpciones(Screen):
         account_layout.add_widget(btn_art_dev)
 
         # Botones de cuenta Dev (Desbloquear todo / Reiniciar desde cero)
-        dev_row = BoxLayout(orientation='horizontal', spacing=10, size_hint_y=None, height=44)
+        dev_row = BoxLayout(orientation='horizontal', spacing=dp(10), size_hint_y=None, height=dp(42))
         btn_unlock_all = Button(
             text="🔓 Desbloquear Todo (Dev)",
             background_color=(0.82, 0.56, 0.12, 1),
             bold=True,
-            font_size='13sp',
+            font_size='12sp',
         )
         btn_unlock_all.bind(on_release=self.confirmar_desbloquear_todo)
 
@@ -105,7 +114,7 @@ class PantallaOpciones(Screen):
             text="♻️ Reiniciar Cuenta (Dev)",
             background_color=(0.76, 0.20, 0.22, 1),
             bold=True,
-            font_size='13sp',
+            font_size='12sp',
         )
         btn_reset_acc.bind(on_release=self.confirmar_reiniciar_cuenta)
 
@@ -120,17 +129,19 @@ class PantallaOpciones(Screen):
             halign='left',
             valign='middle',
             size_hint_y=None,
-            height=26,
+            height=dp(26),
         )
         self.dev_status_label.bind(size=self.dev_status_label.setter('text_size'))
         account_layout.add_widget(self.dev_status_label)
 
-        main_layout.add_widget(account_layout)
+        content.add_widget(account_layout)
+        scroll.add_widget(content)
+        main_layout.add_widget(scroll)
 
         # ----------------------------------------
         # BOTÓN DE RETORNO
         # ----------------------------------------
-        back_btn = Button(text="Volver al Menú Principal", size_hint_y=None, height=46)
+        back_btn = Button(text="Volver al Menú Principal", font_size='14sp', size_hint_y=None, height=dp(44))
         back_btn.bind(on_release=self.volver_menu)
         main_layout.add_widget(back_btn)
 
